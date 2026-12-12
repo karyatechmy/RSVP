@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSVP KaryaTech — Bengkel Praktikal Bersama Yayasan Pahang</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        karya: {
+                            950: '#070D19',
+                            900: '#0B1528',
+                            800: '#132342',
+                            700: '#1D3563',
+                            600: '#2563EB',
+                            500: '#3B82F6',
+                            accent: '#06B6D4', // Cyan Tech
+                            gold: '#EAB308',   // Pahang Gold accent
+                            emerald: '#10B981' // Pahang Green accent
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom smooth transitions & subtle grid background */
+        .bg-tech-grid {
+            background-image: radial-gradient(rgba(59, 130, 246, 0.14) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        .fade-in {
+            animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-blue-600 selection:text-white">
+
+    <!-- Top SaaS Control Bar (Mode Switcher & Live Architecture Status) -->
+    <header class="sticky top-0 z-50 bg-karya-950/95 backdrop-blur-md border-b border-slate-800 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-400 to-emerald-400 p-0.5 shadow-md shadow-cyan-500/20">
+                    <div class="w-full h-full bg-karya-950 rounded-[10px] flex items-center justify-center">
+                        <span class="font-display font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 text-lg">K</span>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-display font-bold text-base sm:text-lg tracking-tight text-white">RSVP KaryaTech</span>
+                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            Serverless SaaS
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">GitHub Pages • Google SSO • Google Sheets Sync</p>
+                </div>
+            </div>
+
+            <!-- View Toggle Switcher (Attendee vs Admin Dashboard) -->
+            <div class="flex items-center bg-karya-900 p-1 rounded-xl border border-slate-800">
+                <button id="btn-view-attendee" onclick="switchMainView('attendee')" class="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow-sm">
+                    <i data-lucide="ticket" class="w-4 h-4"></i>
+                    <span>Halaman RSVP Peserta</span>
+                </button>
+                <button id="btn-view-admin" onclick="switchMainView('admin')" class="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>Panel Admin</span>
+                    <span id="admin-badge-count" class="ml-0.5 px-1.5 py-0.2 bg-slate-700 text-cyan-300 rounded-md text-[11px]">4</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification Banner (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- =====================================================================
+         VIEW 1: ATTENDEE RSVP PAGE
+         ===================================================================== -->
+    <main id="view-attendee" class="flex-grow bg-tech-grid">
+        <!-- Hero Banner Header -->
+        <div class="bg-gradient-to-br from-karya-950 via-karya-900 to-karya-800 text-white border-b border-slate-800 relative overflow-hidden">
+            <!-- Decorative Glow -->
+            <div class="absolute -top-24 -right-24 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -left-24 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
+                <!-- Event Selector Pill (Allows switching between active SaaS events) -->
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-sm border border-white/15 text-xs font-medium text-cyan-300">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Pendaftaran Dibuka • Anjuran <strong class="text-white">KaryaTech</strong></span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label for="public-event-switcher" class="text-xs text-slate-400 hidden sm:inline">Acara Aktif:</label>
+                        <select id="public-event-switcher" onchange="handlePublicEventChange(this.value)" class="bg-karya-900/90 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                            <!-- Populated dynamically via JS -->
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Event Title & Subtitle -->
+                <div class="max-w-4xl">
+                    <h1 id="hero-event-title" class="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight text-white mb-4">
+                        Bengkel Praktikal KaryaTech bersama Yayasan Pahang dan Komuniti Peniaga bagi Meneroka Penyelesaian Digital, Automasi AI, dan Pembangunan Produk Berimpak
+                    </h1>
+                    <p id="hero-event-desc" class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-3xl">
+                        Sesi perkongsian praktikal dan demonstrasi langsung bagaimana usahawan, peniaga tempatan, serta penggerak komuniti boleh memanfaatkan automasi kecerdasan buatan (AI) dan pembangunan produk digital untuk melonjakkan produktiviti perniagaan.
+                    </p>
+                </div>
+
+                <!-- Key Event Metadata Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8">
+                    <!-- Date -->
+                    <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-start gap-3.5">
+                        <div class="p-2.5 rounded-xl bg-blue-500/20 text-cyan-300 shrink-0">
+                            <i data-lucide="calendar" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Tarikh</p>
+                            <p id="hero-event-date" class="text-sm sm:text-base font-bold text-white mt-0.5">21 Disember 2026</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Isnin</p>
+                        </div>
+                    </div>
+
+                    <!-- Time -->
+                    <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-start gap-3.5">
+                        <div class="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-300 shrink-0">
+                            <i data-lucide="clock" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Masa</p>
+                            <p id="hero-event-time" class="text-sm sm:text-base font-bold text-white mt-0.5">10:00 AM - 03:00 PM</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Pendaftaran bermula 9:30 AM</p>
+                        </div>
+                    </div>
+
+                    <!-- Location with Google Maps Pin Link -->
+                    <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-start gap-3.5">
+                        <div class="p-2.5 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
+                            <i data-lucide="map-pin" class="w-5 h-5"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Lokasi</p>
+                            <p id="hero-event-location" class="text-sm font-bold text-white mt-0.5 leading-snug">Kompleks Yayasan Pahang, Kuantan, Pahang</p>
+                            <a id="hero-event-map-link" href="https://www.google.com/maps/search/?api=1&query=Kompleks+Yayasan+Pahang,+Tanjung+Lumpur,+26060+Kuantan,+Pahang" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 mt-1.5 transition-colors">
+                                <span>Pin Lokasi (Google Maps)</span>
+                                <span aria-hidden="true">↗</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Speakers / Attendance -->
+                    <div class="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-start gap-3.5">
+                        <div class="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 shrink-0">
+                            <i data-lucide="users" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Kehadiran / Speaker</p>
+                            <p id="hero-event-speakers" class="text-sm font-bold text-white mt-0.5 leading-snug">Wakil MOSC (Maui), Yayasan Pahang &amp; Peniaga</p>
+                            <p class="text-xs text-emerald-300/90 mt-0.5">Sesi Kolaborasi &amp; Demo</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid: Event Details (Left) + RSVP Action Card (Right) -->
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+                <!-- Left Column (7 cols): Program Highlights, Speakers & Venue Info -->
+                <div class="lg:col-span-7 space-y-6">
+                    <!-- Program Highlights Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-7">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="font-display text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                </span>
+                                Pengisian Utama Bengkel
+                            </h2>
+                            <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Percuma • Terhad</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center mb-3">
+                                    <i data-lucide="globe" class="w-4 h-4"></i>
+                                </div>
+                                <h3 class="font-semibold text-sm text-slate-900">Penyelesaian Digital</h3>
+                                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Pendigitalan operasi harian peniaga &amp; pengurusan pelanggan yang efisien.</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                <div class="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center mb-3">
+                                    <i data-lucide="bot" class="w-4 h-4"></i>
+                                </div>
+                                <h3 class="font-semibold text-sm text-slate-900">Automasi AI</h3>
+                                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Aplikasi praktikal AI untuk pemasaran, khidmat pelanggan &amp; aliran kerja pantas.</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
+                                    <i data-lucide="rocket" class="w-4 h-4"></i>
+                                </div>
+                                <h3 class="font-semibold text-sm text-slate-900">Produk Berimpak</h3>
+                                <p class="text-xs text-slate-600 mt-1 leading-relaxed">Membina prototaip dan penyelesaian teknologi tempatan bersama komuniti.</p>
+                            </div>
+                        </div>
+
+                        <!-- Speakers & Collaboration Lineup -->
+                        <div class="mt-6 pt-6 border-t border-slate-100">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Barisan Kehadiran &amp; Panel Perkongsian</h3>
+                            <div class="space-y-3">
+                                <div class="flex items-center gap-3.5 p-3 rounded-xl border border-slate-100 bg-slate-50/60">
+                                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                                        KT
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-900">KaryaTech (Penganjur &amp; Fasilitator Teknikal)</p>
+                                        <p class="text-xs text-slate-600">Demonstrasi Automasi AI &amp; Pembangunan Produk Digital</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-3.5 p-3 rounded-xl border border-slate-100 bg-slate-50/60">
+                                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-500 to-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                                        YP
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-900">Yayasan Pahang</p>
+                                        <p class="text-xs text-slate-600">Rakan Strategik &amp; Pemerkasaan Modal Insan / Usahawan Pahang</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-3.5 p-3 rounded-xl border border-slate-100 bg-slate-50/60">
+                                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-600 to-purple-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                                        MS
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-900">Wakil MOSC (Maui) &amp; Komuniti Peniaga</p>
+                                        <p class="text-xs text-slate-600">Perkongsian Ekosistem Sumber Terbuka (Open Source) &amp; Realiti Keusahawanan</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Location Map Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-600 flex items-center justify-center shrink-0">
+                                <i data-lucide="navigation" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-slate-900 text-base">Kompleks Yayasan Pahang</h3>
+                                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">Tanjung Lumpur, 26060 Kuantan, Pahang Darul Makmur</p>
+                            </div>
+                        </div>
+                        <a href="https://www.google.com/maps/search/?api=1&query=Kompleks+Yayasan+Pahang,+Tanjung+Lumpur,+26060+Kuantan,+Pahang" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all shrink-0 shadow-sm">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-amber-400"></i>
+                            <span>Pin Lokasi (Google Maps) ↗</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Right Column (5 cols): Interactive RSVP Registration Card -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden sticky top-20">
+                        <!-- Card Top Accent -->
+                        <div class="h-1.5 w-full bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500"></div>
+
+                        <div class="p-6 sm:p-7">
+                            <!-- Live Headcount Pill -->
+                            <div class="flex items-center justify-between gap-2 mb-5">
+                                <div>
+                                    <h2 class="font-display text-xl font-bold text-slate-900">Pengesahan Kehadiran</h2>
+                                    <p class="text-xs text-slate-500 mt-0.5">Sila lengkapkan RSVP anda di bawah</p>
+                                </div>
+                                <div class="text-right">
+                                    <span id="live-going-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                        <span id="live-going-count">42</span> Hadir
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Demo Quick-Switch for Admin Auth Policy (For Testing SaaS Modes) -->
+                            <div class="mb-5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                                        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-blue-600"></i>
+                                        Mod Pengesahan (Tetapan Admin)
+                                    </span>
+                                    <span id="current-auth-mode-label" class="text-[11px] font-semibold text-blue-600">SSO + Email</span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    <button type="button" onclick="setAuthMode('BOTH')" id="mode-btn-BOTH" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all bg-blue-600 text-white border-blue-600">
+                                        SSO + Email
+                                    </button>
+                                    <button type="button" onclick="setAuthMode('SSO_ONLY')" id="mode-btn-SSO_ONLY" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all bg-white text-slate-600 border-slate-200 hover:bg-slate-100">
+                                        Google SSO
+                                    </button>
+                                    <button type="button" onclick="setAuthMode('EMAIL_ONLY')" id="mode-btn-EMAIL_ONLY" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all bg-white text-slate-600 border-slate-200 hover:bg-slate-100">
+                                        Email Sahaja
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- RSVP FORM STATE -->
+                            <div id="rsvp-form-wrapper" class="fade-in">
+                                <!-- Google SSO Section -->
+                                <div id="sso-section" class="mb-5">
+                                    <!-- When NOT logged in via Google SSO -->
+                                    <div id="sso-logged-out">
+                                        <button type="button" onclick="simulateGoogleLogin()" class="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-700 font-semibold text-sm shadow-sm transition-all">
+                                            <!-- Google G SVG -->
+                                            <svg class="w-5 h-5" viewBox="0 0 24 24">
+                                                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                                                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                                                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                                                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                                            </svg>
+                                            <span>Teruskan dengan Google SSO</span>
+                                        </button>
+                                        <p id="sso-only-hint" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2.5 flex items-center gap-1.5">
+                                            <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
+                                            <span>Acara ini memerlukan pengesahan Google SSO untuk membuat RSVP.</span>
+                                        </p>
+                                    </div>
+
+                                    <!-- When Logged in via Google SSO -->
+                                    <div id="sso-logged-in" class="hidden p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                                                AH
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5">
+                                                    <p id="sso-user-name" class="text-xs font-bold text-slate-900 truncate">Ahmad Hakim</p>
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-700">Verified</span>
+                                                </div>
+                                                <p id="sso-user-email" class="text-[11px] text-slate-600 truncate">ahmad.hakim@gmail.com</p>
+                                            </div>
+                                        </div>
+                                        <button type="button" onclick="logoutGoogleSSO()" class="text-xs font-semibold text-slate-500 hover:text-red-600 px-2 py-1 rounded-lg hover:bg-white transition-colors shrink-0">
+                                            Tukar Akaun
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Divider (Shown only when BOTH modes are active) -->
+                                <div id="auth-divider" class="relative flex py-2 items-center mb-4">
+                                    <div class="flex-grow border-t border-slate-200"></div>
+                                    <span class="flex-shrink mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">atau isi terus tanpa login</span>
+                                    <div class="flex-grow border-t border-slate-200"></div>
+                                </div>
+
+                                <!-- Main RSVP Form -->
+                                <form id="rsvp-form" onsubmit="handleRsvpSubmit(event)" class="space-y-4">
+                                    <!-- Name & Email Fields -->
+                                    <div id="guest-fields-wrapper" class="space-y-3.5">
+                                        <div>
+                                            <label for="input-name" class="block text-xs font-semibold text-slate-700 mb-1">Nama Penuh <span class="text-red-500">*</span></label>
+                                            <input type="text" id="input-name" required placeholder="Contoh: Siti Aminah binti Ismail" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                                        </div>
+                                        <div>
+                                            <label for="input-email" class="block text-xs font-semibold text-slate-700 mb-1">Alamat Emel <span class="text-red-500">*</span></label>
+                                            <input type="email" id="input-email" required placeholder="nama@syarikat.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                                        </div>
+                                    </div>
+
+                                    <!-- Attendance Status Selection -->
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Status Kehadiran <span class="text-red-500">*</span></label>
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <label class="cursor-pointer">
+                                                <input type="radio" name="rsvp_status" value="GOING" checked class="peer sr-only">
+                                                <div class="py-2.5 px-2 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 transition-all">
+                                                    ✓ Hadir
+                                                </div>
+                                            </label>
+                                            <label class="cursor-pointer">
+                                                <input type="radio" name="rsvp_status" value="MAYBE" class="peer sr-only">
+                                                <div class="py-2.5 px-2 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:bg-amber-50 peer-checked:border-amber-500 peer-checked:text-amber-700 transition-all">
+                                                    ? Mungkin
+                                                </div>
+                                            </label>
+                                            <label class="cursor-pointer">
+                                                <input type="radio" name="rsvp_status" value="NOT_GOING" class="peer sr-only">
+                                                <div class="py-2.5 px-2 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:bg-rose-50 peer-checked:border-rose-500 peer-checked:text-rose-700 transition-all">
+                                                    ✕ Tidak Hadir
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <!-- Participant Category -->
+                                    <div>
+                                        <label for="input-category" class="block text-xs font-semibold text-slate-700 mb-1">Kategori Peserta</label>
+                                        <select id="input-category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="Peniaga / Usahawan">Peniaga / Usahawan</option>
+                                            <option value="Wakil Agensi / Yayasan Pahang">Wakil Agensi / Yayasan Pahang</option>
+                                            <option value="Komuniti Tech / MOSC">Komuniti Tech / MOSC</option>
+                                            <option value="Pelajar / Akademik">Pelajar / Akademik</option>
+                                            <option value="Lain-lain">Lain-lain</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Optional Notes / Organization -->
+                                    <div>
+                                        <label for="input-notes" class="block text-xs font-semibold text-slate-700 mb-1">Nama Perniagaan / Organisasi (Pilihan)</label>
+                                        <input type="text" id="input-notes" placeholder="Contoh: Warung Kopi Kuantan Enterprise" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                    </div>
+
+                                    <!-- Submit Button -->
+                                    <button type="submit" id="btn-submit-rsvp" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all">
+                                        <span>Sahkan RSVP Sekarang</span>
+                                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                                    </button>
+
+                                    <p class="text-[11px] text-center text-slate-400 flex items-center justify-center gap-1 pt-1">
+                                        <i data-lucide="database" class="w-3 h-3 text-emerald-500"></i>
+                                        <span>Data disegerakkan terus ke Google Sheets tanpa pelayan</span>
+                                    </p>
+                                </form>
+                            </div>
+
+                            <!-- RSVP CONFIRMATION TICKET STATE (Hidden until submitted) -->
+                            <div id="rsvp-success-wrapper" class="hidden fade-in space-y-5">
+                                <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+                                    <div class="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto mb-2.5 shadow-md shadow-emerald-500/20">
+                                        <i data-lucide="check" class="w-6 h-6"></i>
+                                    </div>
+                                    <h3 class="font-display font-bold text-slate-900 text-lg">RSVP Anda Berjaya Direkodkan!</h3>
+                                    <p class="text-xs text-slate-600 mt-1">Rekod telah disimpan ke pangkalan data Google Sheets KaryaTech.</p>
+                                </div>
+
+                                <!-- Digital Ticket Summary -->
+                                <div class="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                                    <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                                        <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">Kod Rujukan Tiket</span>
+                                        <span id="ticket-ref-code" class="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-slate-900 text-cyan-300">KT-YP-8492</span>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <p class="text-slate-400">Nama Peserta</p>
+                                            <p id="ticket-name" class="font-bold text-slate-900 truncate">-</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-slate-400">Status</p>
+                                            <p id="ticket-status" class="font-bold text-emerald-600">Hadir</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-slate-400">Kaedah Pengesahan</p>
+                                            <p id="ticket-auth-method" class="font-semibold text-slate-700">Email Tanpa Login</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-slate-400">Kategori</p>
+                                            <p id="ticket-category" class="font-semibold text-slate-700 truncate">Peniaga / Usahawan</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Action Buttons: Add to Google Calendar & Edit RSVP -->
+                                <div class="space-y-2.5">
+                                    <a id="btn-google-calendar" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm">
+                                        <i data-lucide="calendar-plus" class="w-4 h-4 text-cyan-400"></i>
+                                        <span>Tambah ke Google Calendar ↗</span>
+                                    </a>
+                                    <button type="button" onclick="resetRsvpForm()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold text-xs transition-all">
+                                        Kemaskini atau Daftar Peserta Lain
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         VIEW 2: ADMIN MULTI-EVENT DASHBOARD (SERVERLESS SAAS CONTROL PANEL)
+         ===================================================================== -->
+    <section id="view-admin" class="hidden flex-grow bg-slate-100 py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 fade-in">
+
+            <!-- Admin Header & Serverless Security Status -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <h1 class="font-display text-xl sm:text-2xl font-extrabold text-slate-900">Panel Admin Multi-Event KaryaTech</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Admin Verified</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">Urus acara, tukar polisi pengesahan (Google SSO / Email Tanpa Login), dan pantau rekod Google Sheets secara masa nyata.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-2">
+                        <i data-lucide="key-round" class="w-4 h-4 text-emerald-600"></i>
+                        <span class="text-slate-600">Secrets: <strong class="text-slate-900">GitHub Actions</strong> (0 Keys in Repo)</span>
+                    </div>
+                    <button onclick="openCreateEventModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Cipta Acara Baharu</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Real-time Metrics Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Jumlah Acara</p>
+                        <span class="p-2 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="layers" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="stat-total-events" class="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">2</p>
+                    <p class="text-xs text-slate-400 mt-1">Aktif di GitHub Pages</p>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Sahkan Hadir</p>
+                        <span class="p-2 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="user-check" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="stat-total-going" class="font-display text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-2">42</p>
+                    <p class="text-xs text-slate-400 mt-1">Status: GOING</p>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Mungkin Hadir</p>
+                        <span class="p-2 rounded-lg bg-amber-50 text-amber-600"><i data-lucide="help-circle" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="stat-total-maybe" class="font-display text-2xl sm:text-3xl font-extrabold text-amber-600 mt-2">7</p>
+                    <p class="text-xs text-slate-400 mt-1">Status: MAYBE</p>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Log Masuk Google SSO</p>
+                        <span class="p-2 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="shield" class="w-4 h-4"></i></span>
+                    </div>
+                    <p id="stat-sso-ratio" class="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">68%</p>
+                    <p class="text-xs text-slate-400 mt-1">Baki 32% guna Email Tanpa Login</p>
+                </div>
+            </div>
+
+            <!-- Multi-Event Management Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="font-display font-bold text-base sm:text-lg text-slate-900 flex items-center gap-2">
+                        <i data-lucide="calendar-range" class="w-5 h-5 text-blue-600"></i>
+                        Senarai Acara (Tab: <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Events</code>)
+                    </h2>
+                    <span class="text-xs text-slate-500">Klik "Buka Halaman" untuk pratonton RSVP acara tersebut</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-6">Nama Acara &amp; Lokasi</th>
+                                <th class="py-3.5 px-4">Tarikh &amp; Masa</th>
+                                <th class="py-3.5 px-4">Mod Pengesahan</th>
+                                <th class="py-3.5 px-4 text-center">Statistik RSVP</th>
+                                <th class="py-3.5 px-6 text-right">Tindakan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-events-tbody" class="divide-y divide-slate-200 text-sm">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Live Google Sheets RSVP Database Simulation -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/40">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+                            <i data-lucide="table" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-display font-bold text-base text-slate-900">Simulasi Pangkalan Data Google Sheets (Tab: <code class="text-xs bg-white border border-emerald-200 px-1.5 py-0.5 rounded text-emerald-800">RSVPs</code>)</h2>
+                            <p class="text-xs text-slate-500">Sebarang penghantaran RSVP baru di halaman peserta akan terus dipaparkan di sini</p>
+                        </div>
+                    </div>
+                    <button onclick="exportCsvMock()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Muat Turun CSV</span>
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3 px-6">Kod Rujukan</th>
+                                <th class="py-3 px-4">Nama &amp; Emel Peserta</th>
+                                <th class="py-3 px-4">Acara</th>
+                                <th class="py-3 px-4">Kaedah Auth</th>
+                                <th class="py-3 px-4">Kategori &amp; Organisasi</th>
+                                <th class="py-3 px-6 text-right">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-rsvps-tbody" class="divide-y divide-slate-200 text-xs sm:text-sm">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- =====================================================================
+         MODAL: CREATE NEW EVENT (ADMIN)
+         ===================================================================== -->
+    <div id="create-event-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-hidden fade-in">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <h3 class="font-display font-bold text-base">Cipta Acara Baharu (Multi-Event SaaS)</h3>
+                <button onclick="closeCreateEventModal()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="handleCreateNewEvent(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tajuk Acara <span class="text-red-500">*</span></label>
+                    <input type="text" id="new-event-title" required placeholder="Contoh: Klinik Automasi AI untuk Usahawan Pahang Siri 2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tarikh <span class="text-red-500">*</span></label>
+                        <input type="text" id="new-event-date" required value="15 Januari 2027" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Masa <span class="text-red-500">*</span></label>
+                        <input type="text" id="new-event-time" required value="09:30 AM - 01:00 PM" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi <span class="text-red-500">*</span></label>
+                    <input type="text" id="new-event-location" required value="Kompleks Yayasan Pahang, Kuantan, Pahang" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kehadiran / Speaker</label>
+                    <input type="text" id="new-event-speakers" value="KaryaTech, Yayasan Pahang & Komuniti Tech" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Polisi Pengesahan Peserta</label>
+                    <select id="new-event-auth-mode" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="BOTH">Google SSO + Email Tanpa Login (Kedua-duanya)</option>
+                        <option value="SSO_ONLY">Google SSO Sahaja (Wajib Login Google)</option>
+                        <option value="EMAIL_ONLY">Email Sahaja Tanpa Login</option>
+                    </select>
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeCreateEventModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">Simpan &amp; Terbitkan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-6 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="font-display font-bold text-slate-800">RSVP KaryaTech</span>
+                <span>•</span>
+                <span>Seni Bina Tanpa Pelayan (GitHub Pages + Google Apps Script + Google Sheets)</span>
+            </div>
+            <div class="flex items-center gap-4">
+                <span class="inline-flex items-center gap-1 text-emerald-600 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    Sistem Bersedia
+                </span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // =====================================================================
+        // 1. INITIAL MOCK STATE (Simulating Google Sheets Database)
+        // =====================================================================
+        const state = {
+            currentView: 'attendee', // 'attendee' | 'admin'
+            selectedEventId: 'bengkel-karyatech-yp-2026',
+            isGoogleLoggedIn: false,
+            googleUser: {
+                name: 'Ahmad Hakim bin Zulkifli',
+                email: 'ahmad.hakim@gmail.com'
+            },
+            events: [
+                {
+                    id: 'bengkel-karyatech-yp-2026',
+                    title: 'Bengkel Praktikal KaryaTech bersama Yayasan Pahang dan Komuniti Peniaga bagi Meneroka Penyelesaian Digital, Automasi AI, dan Pembangunan Produk Berimpak',
+                    description: 'Sesi perkongsian praktikal dan demonstrasi langsung bagaimana usahawan, peniaga tempatan, serta penggerak komuniti boleh memanfaatkan automasi kecerdasan buatan (AI) dan pembangunan produk digital untuk melonjakkan produktiviti perniagaan.',
+                    date: '21 Disember 2026',
+                    time: '10:00 AM - 03:00 PM',
+                    calStart: '20261221T020000Z', // 10:00 AM MYT (UTC+8)
+                    calEnd: '20261221T070000Z',   // 03:00 PM MYT (UTC+8)
+                    location: 'Kompleks Yayasan Pahang, Kuantan, Pahang',
+                    mapUrl: 'https://www.google.com/maps/search/?api=1&query=Kompleks+Yayasan+Pahang,+Tanjung+Lumpur,+26060+Kuantan,+Pahang',
+                    speakers: 'Wakil MOSC (Maui), Yayasan Pahang & Peniaga',
+                    authMode: 'BOTH', // 'BOTH' | 'SSO_ONLY' | 'EMAIL_ONLY'
+                    baseGoing: 41,
+                    baseMaybe: 6,
+                    baseNotGoing: 2
+                },
+                {
+                    id: 'mosc-kuantan-meetup-2027',
+                    title: 'Sesi Meja Bulat Komuniti Sumber Terbuka (MOSC) & Pembangun Produk Digital Pahang',
+                    description: 'Perbincangan teknikal dan perkongsian projek sumber terbuka bersama komuniti pembangun perisian di Pantai Timur.',
+                    date: '16 Januari 2027',
+                    time: '02:00 PM - 05:00 PM',
+                    calStart: '20270116T060000Z',
+                    calEnd: '20270116T090000Z',
+                    location: 'Kompleks Yayasan Pahang, Kuantan, Pahang',
+                    mapUrl: 'https://www.google.com/maps/search/?api=1&query=Kompleks+Yayasan+Pahang,+Tanjung+Lumpur,+26060+Kuantan,+Pahang',
+                    speakers: 'Wakil MOSC (Maui) & Komuniti Pembangun KaryaTech',
+                    authMode: 'SSO_ONLY',
+                    baseGoing: 24,
+                    baseMaybe: 4,
+                    baseNotGoing: 1
+                }
+            ],
+            rsvps: [
+                {
+                    ref: 'KT-YP-1041',
+                    eventId: 'bengkel-karyatech-yp-2026',
+                    name: 'Nurul Aina binti Razak',
+                    email: 'aina.batikkuantan@gmail.com',
+                    authMethod: 'GOOGLE_SSO',
+                    category: 'Peniaga / Usahawan',
+                    notes: 'Aina Batik & Kraf Kuantan',
+                    status: 'GOING'
+                },
+                {
+                    ref: 'KT-YP-1042',
+                    eventId: 'bengkel-karyatech-yp-2026',
+                    name: 'Mohd Faizal bin Mansor',
+                    email: 'faizal@yp.org.my',
+                    authMethod: 'GOOGLE_SSO',
+                    category: 'Wakil Agensi / Yayasan Pahang',
+                    notes: 'Unit Pembangunan Usahawan YP',
+                    status: 'GOING'
+                },
+                {
+                    ref: 'KT-YP-1043',
+                    eventId: 'bengkel-karyatech-yp-2026',
+                    name: 'Hafizuddin bin Roslan',
+                    email: 'hafiz.dev@mosc.my',
+                    authMethod: 'EMAIL_GUEST',
+                    category: 'Komuniti Tech / MOSC',
+                    notes: 'MOSC Contributor',
+                    status: 'MAYBE'
+                }
+            ]
+        };
+
+        // =====================================================================
+        // 2. INITIALIZATION & RENDERING
+        // =====================================================================
+        window.onload = function () {
+            lucide.createIcons();
+            renderAll();
+        };
+
+        function renderAll() {
+            populateEventSwitcher();
+            renderSelectedEventDetails();
+            updateAuthModeUI();
+            renderAdminDashboard();
+            lucide.createIcons();
+        }
+
+        function getActiveEvent() {
+            return state.events.find(e => e.id === state.selectedEventId) || state.events[0];
+        }
+
+        // =====================================================================
+        // 3. VIEW & EVENT SWITCHING
+        // =====================================================================
+        function switchMainView(view) {
+            state.currentView = view;
+            const attendeeEl = document.getElementById('view-attendee');
+            const adminEl = document.getElementById('view-admin');
+            const btnAttendee = document.getElementById('btn-view-attendee');
+            const btnAdmin = document.getElementById('btn-view-admin');
+
+            if (view === 'attendee') {
+                attendeeEl.classList.remove('hidden');
+                adminEl.classList.add('hidden');
+                btnAttendee.className = 'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow-sm';
+                btnAdmin.className = 'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white';
+            } else {
+                attendeeEl.classList.add('hidden');
+                adminEl.classList.remove('hidden');
+                btnAdmin.className = 'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-blue-600 text-white shadow-sm';
+                btnAttendee.className = 'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white';
+                renderAdminDashboard();
+            }
+            lucide.createIcons();
+        }
+
+        function populateEventSwitcher() {
+            const select = document.getElementById('public-event-switcher');
+            select.innerHTML = state.events.map(ev => {
+                const shortTitle = ev.title.length > 48 ? ev.title.substring(0, 48) + '...' : ev.title;
+                return `<option value="${ev.id}" ${ev.id === state.selectedEventId ? 'selected' : ''}>${shortTitle}</option>`;
+            }).join('');
+        }
+
+        function handlePublicEventChange(eventId) {
+            state.selectedEventId = eventId;
+            resetRsvpForm();
+            renderSelectedEventDetails();
+            updateAuthModeUI();
+        }
+
+        function renderSelectedEventDetails() {
+            const ev = getActiveEvent();
+            document.getElementById('hero-event-title').textContent = ev.title;
+            document.getElementById('hero-event-desc').textContent = ev.description;
+            document.getElementById('hero-event-date').textContent = ev.date;
+            document.getElementById('hero-event-time').textContent = ev.time;
+            document.getElementById('hero-event-location').textContent = ev.location;
+            document.getElementById('hero-event-map-link').href = ev.mapUrl;
+            document.getElementById('hero-event-speakers').textContent = ev.speakers;
+
+            // Calculate live going count
+            const addedGoing = state.rsvps.filter(r => r.eventId === ev.id && r.status === 'GOING').length;
+            // Subtract initial mock records for this event so we don't double-count baseGoing
+            const initialMockCount = ev.id === 'bengkel-karyatech-yp-2026' ? 2 : 0;
+            const totalGoing = ev.baseGoing + (addedGoing - initialMockCount);
+            document.getElementById('live-going-count').textContent = totalGoing;
+        }
+
+        // =====================================================================
+        // 4. AUTHENTICATION MODES (GOOGLE SSO vs EMAIL ONLY vs BOTH)
+        // =====================================================================
+        function setAuthMode(mode) {
+            const ev = getActiveEvent();
+            ev.authMode = mode;
+            updateAuthModeUI();
+            renderAdminDashboard();
+
+            const labels = {
+                'BOTH': 'Google SSO + Email Tanpa Login',
+                'SSO_ONLY': 'Google SSO Sahaja',
+                'EMAIL_ONLY': 'Email Sahaja Tanpa Login'
+            };
+            showToast(`Mod pengesahan ditukar kepada: ${labels[mode]}`, 'info');
+        }
+
+        function updateAuthModeUI() {
+            const ev = getActiveEvent();
+            const mode = ev.authMode;
+
+            // Update mini mode buttons
+            ['BOTH', 'SSO_ONLY', 'EMAIL_ONLY'].forEach(m => {
+                const btn = document.getElementById(`mode-btn-${m}`);
+                if (m === mode) {
+                    btn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all bg-blue-600 text-white border-blue-600';
+                } else {
+                    btn.className = 'py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-all bg-white text-slate-600 border-slate-200 hover:bg-slate-100';
+                }
+            });
+
+            const modeLabelMap = {
+                'BOTH': 'SSO + Email',
+                'SSO_ONLY': 'Google SSO Sahaja',
+                'EMAIL_ONLY': 'Email Tanpa Login'
+            };
+            document.getElementById('current-auth-mode-label').textContent = modeLabelMap[mode];
+
+            const ssoSection = document.getElementById('sso-section');
+            const authDivider = document.getElementById('auth-divider');
+            const guestFields = document.getElementById('guest-fields-wrapper');
+            const ssoOnlyHint = document.getElementById('sso-only-hint');
+            const inputName = document.getElementById('input-name');
+            const inputEmail = document.getElementById('input-email');
+
+            if (mode === 'EMAIL_ONLY') {
+                ssoSection.classList.add('hidden');
+                authDivider.classList.add('hidden');
+                guestFields.classList.remove('hidden');
+                inputName.readOnly = false;
+                inputEmail.readOnly = false;
+                inputName.classList.remove('bg-slate-100', 'text-slate-500');
+                inputEmail.classList.remove('bg-slate-100', 'text-slate-500');
+            } else if (mode === 'SSO_ONLY') {
+                ssoSection.classList.remove('hidden');
+                authDivider.classList.add('hidden');
+                ssoOnlyHint.classList.remove('hidden');
+                if (state.isGoogleLoggedIn) {
+                    guestFields.classList.remove('hidden');
+                } else {
+                    guestFields.classList.add('hidden');
+                }
+            } else {
+                // BOTH
+                ssoSection.classList.remove('hidden');
+                ssoOnlyHint.classList.add('hidden');
+                guestFields.classList.remove('hidden');
+                if (state.isGoogleLoggedIn) {
+                    authDivider.classList.add('hidden');
+                } else {
+                    authDivider.classList.remove('hidden');
+                }
+            }
+
+            // Sync Google SSO Logged-in UI
+            const ssoLoggedOut = document.getElementById('sso-logged-out');
+            const ssoLoggedIn = document.getElementById('sso-logged-in');
+
+            if (state.isGoogleLoggedIn) {
+                ssoLoggedOut.classList.add('hidden');
+                ssoLoggedIn.classList.remove('hidden');
+                document.getElementById('sso-user-name').textContent = state.googleUser.name;
+                document.getElementById('sso-user-email').textContent = state.googleUser.email;
+
+                inputName.value = state.googleUser.name;
+                inputEmail.value = state.googleUser.email;
+                inputEmail.readOnly = true;
+                inputEmail.classList.add('bg-slate-100', 'text-slate-600');
+            } else {
+                ssoLoggedOut.classList.remove('hidden');
+                ssoLoggedIn.classList.add('hidden');
+                inputEmail.readOnly = false;
+                inputEmail.classList.remove('bg-slate-100', 'text-slate-600');
+            }
+        }
+
+        function simulateGoogleLogin() {
+            state.isGoogleLoggedIn = true;
+            updateAuthModeUI();
+            showToast('Berjaya log masuk melalui Google SSO (' + state.googleUser.email + ')', 'success');
+        }
+
+        function logoutGoogleSSO() {
+            state.isGoogleLoggedIn = false;
+            document.getElementById('input-name').value = '';
+            document.getElementById('input-email').value = '';
+            updateAuthModeUI();
+            showToast('Log keluar daripada sesi Google SSO.', 'info');
+        }
+
+        // =====================================================================
+        // 5. RSVP SUBMISSION & GOOGLE CALENDAR GENERATOR
+        // =====================================================================
+        function handleRsvpSubmit(e) {
+            e.preventDefault();
+            const ev = getActiveEvent();
+
+            // Enforce SSO_ONLY policy
+            if (ev.authMode === 'SSO_ONLY' && !state.isGoogleLoggedIn) {
+                showToast('Sila klik "Teruskan dengan Google SSO" terlebih dahulu untuk acara ini.', 'error');
+                return;
+            }
+
+            const name = document.getElementById('input-name').value.trim();
+            const email = document.getElementById('input-email').value.trim().toLowerCase();
+            const status = document.querySelector('input[name="rsvp_status"]:checked').value;
+            const category = document.getElementById('input-category').value;
+            const notes = document.getElementById('input-notes').value.trim() || '-';
+
+            if (!name || !email) {
+                showToast('Sila lengkapkan Nama dan Emel anda.', 'error');
+                return;
+            }
+
+            const authMethod = (ev.authMode !== 'EMAIL_ONLY' && state.isGoogleLoggedIn) ? 'GOOGLE_SSO' : 'EMAIL_GUEST';
+
+            // Upsert logic (prevent duplicate email for the same event, matching PRD)
+            const existingIndex = state.rsvps.findIndex(r => r.eventId === ev.id && r.email === email);
+            let refCode = '';
+
+            if (existingIndex !== -1) {
+                refCode = state.rsvps[existingIndex].ref;
+                state.rsvps[existingIndex] = {
+                    ...state.rsvps[existingIndex],
+                    name,
+                    authMethod,
+                    category,
+                    notes,
+                    status
+                };
+                showToast('Rekod RSVP sedia ada dikemaskini di Google Sheets!', 'success');
+            } else {
+                const randomNum = Math.floor(1050 + Math.random() * 8900);
+                refCode = `KT-YP-${randomNum}`;
+                state.rsvps.unshift({
+                    ref: refCode,
+                    eventId: ev.id,
+                    name,
+                    email,
+                    authMethod,
+                    category,
+                    notes,
+                    status
+                });
+                showToast('RSVP berjaya dihantar & disimpan ke Google Sheets!', 'success');
+            }
+
+            // Populate Ticket Confirmation Card
+            document.getElementById('ticket-ref-code').textContent = refCode;
+            document.getElementById('ticket-name').textContent = name;
+            document.getElementById('ticket-category').textContent = category;
+            document.getElementById('ticket-auth-method').textContent = authMethod === 'GOOGLE_SSO' ? 'Google SSO (Verified)' : 'Email Tanpa Login';
+
+            const statusLabels = {
+                'GOING': { text: '✓ Hadir', cls: 'font-bold text-emerald-600' },
+                'MAYBE': { text: '? Mungkin Hadir', cls: 'font-bold text-amber-600' },
+                'NOT_GOING': { text: '✕ Tidak Dapat Hadir', cls: 'font-bold text-rose-600' }
+            };
+            const ticketStatusEl = document.getElementById('ticket-status');
+            ticketStatusEl.textContent = statusLabels[status].text;
+            ticketStatusEl.className = statusLabels[status].cls;
+
+            // Generate Real Google Calendar Link
+            const gcalUrl = buildGoogleCalendarUrl(ev, refCode);
+            document.getElementById('btn-google-calendar').href = gcalUrl;
+
+            // Toggle Form -> Confirmation View
+            document.getElementById('rsvp-form-wrapper').classList.add('hidden');
+            document.getElementById('rsvp-success-wrapper').classList.remove('hidden');
+
+            renderSelectedEventDetails();
+            renderAdminDashboard();
+            lucide.createIcons();
+        }
+
+        function buildGoogleCalendarUrl(ev, refCode) {
+            const title = encodeURIComponent(ev.title);
+            const dates = `${ev.calStart}/${ev.calEnd}`;
+            const location = encodeURIComponent(ev.location);
+            const details = encodeURIComponent(
+                `Kod Rujukan RSVP: ${refCode}\n` +
+                `Penganjur: KaryaTech\n` +
+                `Kehadiran / Speaker: ${ev.speakers}\n\n` +
+                `${ev.description}\n\n` +
+                `Pin Lokasi Google Maps: ${ev.mapUrl}`
+            );
+            return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&location=${location}&details=${details}`;
+        }
+
+        function resetRsvpForm() {
+            document.getElementById('rsvp-success-wrapper').classList.add('hidden');
+            document.getElementById('rsvp-form-wrapper').classList.remove('hidden');
+            if (!state.isGoogleLoggedIn) {
+                document.getElementById('rsvp-form').reset();
+            }
+        }
+
+        // =====================================================================
+        // 6. ADMIN DASHBOARD RENDERING & ACTIONS
+        // =====================================================================
+        function renderAdminDashboard() {
+            // Update Top Stats
+            document.getElementById('stat-total-events').textContent = state.events.length;
+            document.getElementById('admin-badge-count').textContent = state.rsvps.length;
+
+            // Calculate aggregate stats
+            const mainEv = state.events[0];
+            const extraGoingMain = state.rsvps.filter(r => r.eventId === mainEv.id && r.status === 'GOING').length - 2;
+            const totalGoing = mainEv.baseGoing + extraGoingMain + (state.events[1] ? state.events[1].baseGoing : 0);
+
+            const extraMaybeMain = state.rsvps.filter(r => r.eventId === mainEv.id && r.status === 'MAYBE').length - 1;
+            const totalMaybe = mainEv.baseMaybe + extraMaybeMain + (state.events[1] ? state.events[1].baseMaybe : 0);
+
+            document.getElementById('stat-total-going').textContent = totalGoing;
+            document.getElementById('stat-total-maybe').textContent = totalMaybe;
+
+            const ssoCount = state.rsvps.filter(r => r.authMethod === 'GOOGLE_SSO').length;
+            const ssoPercent = state.rsvps.length > 0 ? Math.round((ssoCount / state.rsvps.length) * 100) : 0;
+            document.getElementById('stat-sso-ratio').textContent = `${ssoPercent}%`;
+
+            // Render Events Table
+            const eventsTbody = document.getElementById('admin-events-tbody');
+            eventsTbody.innerHTML = state.events.map(ev => {
+                const evRsvps = state.rsvps.filter(r => r.eventId === ev.id);
+                const goingCount = ev.baseGoing + evRsvps.filter(r => r.status === 'GOING').length - (ev.id === 'bengkel-karyatech-yp-2026' ? 2 : 0);
+                const maybeCount = ev.baseMaybe + evRsvps.filter(r => r.status === 'MAYBE').length - (ev.id === 'bengkel-karyatech-yp-2026' ? 1 : 0);
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-4 px-6 max-w-md">
+                            <p class="font-bold text-slate-900 line-clamp-2">${ev.title}</p>
+                            <div class="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                                <span>${ev.location}</span>
+                                <a href="${ev.mapUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Maps ↗</a>
+                            </div>
+                        </td>
+                        <td class="py-4 px-4 whitespace-nowrap text-xs">
+                            <p class="font-semibold text-slate-800">${ev.date}</p>
+                            <p class="text-slate-500 mt-0.5">${ev.time}</p>
+                        </td>
+                        <td class="py-4 px-4 whitespace-nowrap">
+                            <select onchange="changeEventAuthFromAdmin('${ev.id}', this.value)" class="text-xs font-semibold rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="BOTH" ${ev.authMode === 'BOTH' ? 'selected' : ''}>Google SSO + Email</option>
+                                <option value="SSO_ONLY" ${ev.authMode === 'SSO_ONLY' ? 'selected' : ''}>Google SSO Sahaja</option>
+                                <option value="EMAIL_ONLY" ${ev.authMode === 'EMAIL_ONLY' ? 'selected' : ''}>Email Tanpa Login</option>
+                            </select>
+                        </td>
+                        <td class="py-4 px-4 whitespace-nowrap text-center">
+                            <div class="inline-flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${goingCount} Hadir</span>
+                                <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">${maybeCount} Mungkin</span>
+                            </div>
+                        </td>
+                        <td class="py-4 px-6 whitespace-nowrap text-right">
+                            <button onclick="previewEventFromAdmin('${ev.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors">
+                                <span>Buka Halaman</span>
+                                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Render RSVPs Google Sheet Rows
+            const rsvpsTbody = document.getElementById('admin-rsvps-tbody');
+            rsvpsTbody.innerHTML = state.rsvps.map(r => {
+                const ev = state.events.find(e => e.id === r.eventId);
+                const shortEvTitle = ev ? (ev.title.length > 35 ? ev.title.substring(0, 35) + '...' : ev.title) : r.eventId;
+
+                const statusBadge = {
+                    'GOING': '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Hadir</span>',
+                    'MAYBE': '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Mungkin</span>',
+                    'NOT_GOING': '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Tidak Hadir</span>'
+                }[r.status];
+
+                const authBadge = r.authMethod === 'GOOGLE_SSO'
+                    ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">Google SSO</span>'
+                    : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">Email Guest</span>';
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3.5 px-6 font-mono text-xs font-bold text-slate-700 whitespace-nowrap">${r.ref}</td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-bold text-slate-900">${r.name}</p>
+                            <p class="text-xs text-slate-500">${r.email}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600">${shortEvTitle}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">${authBadge}</td>
+                        <td class="py-3.5 px-4">
+                            <p class="text-xs font-semibold text-slate-800">${r.category}</p>
+                            <p class="text-[11px] text-slate-500">${r.notes}</p>
+                        </td>
+                        <td class="py-3.5 px-6 text-right whitespace-nowrap">${statusBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function changeEventAuthFromAdmin(eventId, newMode) {
+            const ev = state.events.find(e => e.id === eventId);
+            if (ev) {
+                ev.authMode = newMode;
+                if (state.selectedEventId === eventId) {
+                    updateAuthModeUI();
+                }
+                showToast('Polisi pengesahan acara telah dikemaskini.', 'success');
+            }
+        }
+
+        function previewEventFromAdmin(eventId) {
+            state.selectedEventId = eventId;
+            populateEventSwitcher();
+            renderSelectedEventDetails();
+            updateAuthModeUI();
+            resetRsvpForm();
+            switchMainView('attendee');
+        }
+
+        // Create New Event Modal Controls
+        function openCreateEventModal() {
+            document.getElementById('create-event-modal').classList.remove('hidden');
+        }
+
+        function closeCreateEventModal() {
+            document.getElementById('create-event-modal').classList.add('hidden');
+        }
+
+        function handleCreateNewEvent(e) {
+            e.preventDefault();
+            const title = document.getElementById('new-event-title').value.trim();
+            const date = document.getElementById('new-event-date').value.trim();
+            const time = document.getElementById('new-event-time').value.trim();
+            const location = document.getElementById('new-event-location').value.trim();
+            const speakers = document.getElementById('new-event-speakers').value.trim();
+            const authMode = document.getElementById('new-event-auth-mode').value;
+
+            const newId = 'event-' + Date.now();
+            state.events.push({
+                id: newId,
+                title,
+                description: 'Sesi perkongsian dan bengkel praktikal anjuran KaryaTech bersama komuniti dan rakan strategik.',
+                date,
+                time,
+                calStart: '20270115T013000Z',
+                calEnd: '20270115T050000Z',
+                location,
+                mapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`,
+                speakers,
+                authMode,
+                baseGoing: 1,
+                baseMaybe: 0,
+                baseNotGoing: 0
+            });
+
+            closeCreateEventModal();
+            populateEventSwitcher();
+            renderAdminDashboard();
+            showToast('Acara baharu berjaya dicipta dalam sistem Multi-Event!', 'success');
+        }
+
+        function exportCsvMock() {
+            const headers = ['Kod Rujukan,Nama,Emel,Kaedah Auth,Kategori,Organisasi,Status'];
+            const rows = state.rsvps.map(r =>
+                `"${r.ref}","${r.name}","${r.email}","${r.authMethod}","${r.category}","${r.notes}","${r.status}"`
+            );
+            const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "RSVP_KaryaTech_YayasanPahang.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Fail CSV berjaya dimuat turun.', 'success');
+        }
+
+        // =====================================================================
+        // 7. TOAST NOTIFICATION SYSTEM (NO ALERT())
+        // =====================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: 'bg-slate-900 border-emerald-500/50 text-white',
+                error: 'bg-rose-950 border-rose-500/50 text-white',
+                info: 'bg-slate-900 border-cyan-500/50 text-white'
+            };
+
+            const icons = {
+                success: '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>',
+                error: '<i data-lucide="alert-circle" class="w-4 h-4 text-rose-400 shrink-0"></i>',
+                info: '<i data-lucide="info" class="w-4 h-4 text-cyan-400 shrink-0"></i>'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-medium fade-in ${colors[type] || colors.info}`;
+            toast.innerHTML = `${icons[type] || icons.info}<span>${message}</span>`;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3400);
+        }
+    </script>
+</body>
+</html>
