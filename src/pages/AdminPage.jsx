@@ -84,6 +84,7 @@ export default function AdminPage() {
 
   const [eventSearch, setEventSearch] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
   const [copiedId, setCopiedId] = useState('');
   const [updatingId, setUpdatingId] = useState('');
 
@@ -165,6 +166,12 @@ export default function AdminPage() {
 
   async function handleCreateEvent(eventPayload) {
     await adminCreateEvent(idToken, eventPayload);
+    await loadDashboard(idToken);
+  }
+
+  async function handleSaveEditedEvent(updates) {
+    if (!editingEvent) return;
+    await adminUpdateEvent(idToken, editingEvent.event_id, updates);
     await loadDashboard(idToken);
   }
 
@@ -800,6 +807,15 @@ export default function AdminPage() {
                                   <div className="d-inline-flex flex-wrap justify-content-end gap-1">
                                     <button
                                       type="button"
+                                      onClick={() => setEditingEvent(ev)}
+                                      className="btn btn-outline-info btn-sm py-0 px-2"
+                                      title="Edit Acara"
+                                    >
+                                      <i className="bi bi-pencil-square me-1"></i>
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
                                       disabled={updatingId === ev.event_id}
                                       onClick={() =>
                                         handleUpdateEvent(ev.event_id, {
@@ -900,6 +916,15 @@ export default function AdminPage() {
           speakers={speakers}
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateEvent}
+        />
+      )}
+
+      {editingEvent && (
+        <CreateEventModal
+          speakers={speakers}
+          initialEvent={editingEvent}
+          onClose={() => setEditingEvent(null)}
+          onCreate={handleSaveEditedEvent}
         />
       )}
 
