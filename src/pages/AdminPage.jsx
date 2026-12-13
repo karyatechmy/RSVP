@@ -31,6 +31,7 @@ export default function AdminPage() {
   const [adminUser, setAdminUser] = useState(null);
   const [events, setEvents] = useState([]);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
+  const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -51,6 +52,7 @@ export default function AdminPage() {
       setAdminUser(res.admin);
       setEvents(res.events || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
+      setWasaplaConfigured(Boolean(res.wasaplaConfigured));
     } catch (err) {
       setError(err.message || 'Authentication failed');
       setAdminUser(null);
@@ -306,6 +308,23 @@ export default function AdminPage() {
                   disabled={updatingId === ev.event_id}
                   onClick={() =>
                     handleUpdateEvent(ev.event_id, {
+                      auto_reply_wa: !ev.auto_reply_wa,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                    ev.auto_reply_wa
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Auto WA: {ev.auto_reply_wa ? 'ON' : 'OFF'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={updatingId === ev.event_id}
+                  onClick={() =>
+                    handleUpdateEvent(ev.event_id, {
                       status: ev.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE',
                     })
                   }
@@ -367,9 +386,12 @@ export default function AdminPage() {
 
       {selectedEventForRsvps && (
         <AttendeeListModal
+          idToken={idToken}
           event={selectedEventForRsvps}
           rsvps={rsvps}
           loading={loadingRsvps}
+          wasaplaConfigured={wasaplaConfigured}
+          onRsvpsUpdated={setRsvps}
           onClose={() => setSelectedEventForRsvps(null)}
         />
       )}

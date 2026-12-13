@@ -69,3 +69,7 @@ export function adminUpdateEvent(idToken, eventId, updates) {
 export function adminGetRsvps(idToken, eventId) {
   return postAction('adminGetRsvps', { idToken, eventId });
 }
+
+export function adminSendWasapla(idToken, eventId, rsvpIds, customMessage = '') {
+  return postAction('adminSendWasapla', { idToken, eventId, rsvpIds, customMessage });
+}

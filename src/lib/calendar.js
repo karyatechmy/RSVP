@@ -65,10 +65,12 @@ export function exportRsvpsToCsv(eventId, rsvps) {
     'event_id',
     'attendee_name',
     'attendee_email',
+    'attendee_phone',
     'auth_method',
     'rsvp_status',
     'notes',
     'updated_at',
+    'wa_sent_at',
   ];
   const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
   const lines = [

@@ -10,6 +10,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  Phone,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export default function EventPage() {
   const [googleUser, setGoogleUser] = useState(null);
   const [attendeeName, setAttendeeName] = useState('');
   const [attendeeEmail, setAttendeeEmail] = useState('');
+  const [attendeePhone, setAttendeePhone] = useState('');
 
   // RSVP form state
   const [rsvpStatus, setRsvpStatus] = useState('GOING');
@@ -89,11 +91,18 @@ export default function EventPage() {
       return;
     }
 
+    const cleanPhone = attendeePhone.replace(/[\s\-\(\)\+]/g, '').trim();
+    if (!/^01\d{8,9}$/.test(cleanPhone) && !/^0\d{8,11}$/.test(cleanPhone)) {
+      setSubmitError('Sila masukkan nombor telefon yang sah (format: 01212345678).');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
         eventId: event.event_id,
         rsvpStatus,
+        attendeePhone: cleanPhone,
         notes,
       };
 
@@ -109,7 +118,11 @@ export default function EventPage() {
       if (res.counts) {
         setCounts(res.counts);
       }
-      setConfirmation({ rsvp: res.rsvp, updated: res.updated });
+      setConfirmation({
+        rsvp: res.rsvp,
+        updated: res.updated,
+        waAutoSent: res.waAutoSent,
+      });
     } catch (err) {
       setSubmitError(err.message || 'Failed to submit RSVP');
     } finally {
@@ -152,7 +165,18 @@ export default function EventPage() {
       <div className="max-w-3xl mx-auto space-y-6">
         {/* Event Header Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="h-2 bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500" />
+          {event.image_url ? (
+            <div className="aspect-video w-full bg-slate-100 overflow-hidden">
+              <img
+                src={event.image_url}
+                alt={event.event_name}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="h-2 bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500" />
+          )}
+
           <div className="p-6 sm:p-8 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono bg-slate-100 text-slate-600">
@@ -223,6 +247,7 @@ export default function EventPage() {
             event={event}
             rsvp={confirmation.rsvp}
             updated={confirmation.updated}
+            waAutoSent={confirmation.waAutoSent}
             onEdit={() => setConfirmation(null)}
           />
         ) : isClosed ? (
@@ -360,6 +385,25 @@ export default function EventPage() {
                 </div>
               </div>
             )}
+
+            {/* Phone Number (WhatsApp) */}
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                No. Telefon (WhatsApp) <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="tel"
+                  required
+                  value={attendeePhone}
+                  onChange={(e) => setAttendeePhone(e.target.value)}
+                  placeholder="01212345678"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono"
+                />
+              </div>
+              <p className="text-xs text-slate-500 mt-1">Format: 01212345678</p>
+            </div>
 
             {/* Attendance Status */}
             <div className="space-y-2">

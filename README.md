@@ -59,6 +59,10 @@ A lightweight, zero-cost, serverless **Multi-Event RSVP SaaS** built with **Reac
 4. *(Optional but recommended)* In Apps Script **Project Settings → Script Properties**, add:
    - `GOOGLE_CLIENT_ID` = your Google OAuth Client ID (enforces strict `aud` token verification).
    - `SPREADSHEET_ID` = your Google Sheet ID (optional if the script is bound directly to the Sheet).
+   - **Wasapla.org WhatsApp Integration (Optional):**
+     - `WASAPLA_MATCHING_URL` = e.g. `https://api.wasapla.org/v1/instances/your-instance-id`
+     - `WASAPLA_API_KEY` = your Wasapla Bearer key (`wsp_live_...`)
+     - `WASAPLA_DOMAIN` = your allowed domain registered in Wasapla (e.g. `yourdomain.com`)
 5. In the Apps Script Editor toolbar, select **`setupDatabase`** and click **Run** (grant permissions when prompted). This automatically creates the `Admins`, `Events`, and `RSVPs` tabs with headers.
 6. Go back to your Google Sheet, open the **`Admins`** tab, and add your Google email in row 2:
    - `email`: `you@gmail.com`

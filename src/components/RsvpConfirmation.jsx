@@ -1,4 +1,4 @@
-import { CalendarPlus, CheckCircle2, Clock, HelpCircle, MapPin, RefreshCw, XCircle } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, Clock, HelpCircle, MapPin, MessageCircle, RefreshCw, XCircle } from 'lucide-react';
 import { buildGoogleCalendarUrl } from '../lib/calendar';
 
 const STATUS_BADGES = {
@@ -19,7 +19,7 @@ const STATUS_BADGES = {
   },
 };
 
-export default function RsvpConfirmation({ event, rsvp, updated, onEdit }) {
+export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onEdit }) {
   const badge = STATUS_BADGES[rsvp.rsvp_status] || STATUS_BADGES.GOING;
   const BadgeIcon = badge.icon;
   const calendarUrl = buildGoogleCalendarUrl(event);
@@ -41,8 +41,15 @@ export default function RsvpConfirmation({ event, rsvp, updated, onEdit }) {
           {updated ? 'Your RSVP has been updated!' : 'You are on the list!'}
         </h2>
         <p className="text-sm text-slate-600">
-          Confirmation recorded for <span className="font-semibold text-slate-800">{rsvp.attendee_name}</span> ({rsvp.attendee_email})
+          Confirmation recorded for <span className="font-semibold text-slate-800">{rsvp.attendee_name}</span> ({rsvp.attendee_email}
+          {rsvp.attendee_phone ? ` • ${rsvp.attendee_phone}` : ''})
         </p>
+        {waAutoSent && (
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+            <MessageCircle className="w-3.5 h-3.5" />
+            Pengesahan WhatsApp telah dihantar ke {rsvp.attendee_phone}
+          </p>
+        )}
       </div>
 
       <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 text-left space-y-2 text-sm">

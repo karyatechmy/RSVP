@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { X, Loader2, Image as ImageIcon, MessageSquare } from 'lucide-react';
 import { slugifyEventId } from '../lib/calendar';
 
 export default function CreateEventModal({ onClose, onCreate }) {
@@ -9,10 +9,12 @@ export default function CreateEventModal({ onClose, onCreate }) {
   const [eventDate, setEventDate] = useState('');
   const [eventTime, setEventTime] = useState('');
   const [location, setLocation] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
   const [authMode, setAuthMode] = useState('BOTH');
   const [maxCapacity, setMaxCapacity] = useState('0');
   const [status, setStatus] = useState('ACTIVE');
+  const [autoReplyWa, setAutoReplyWa] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -34,10 +36,12 @@ export default function CreateEventModal({ onClose, onCreate }) {
         event_date: eventDate,
         event_time: eventTime,
         location: location.trim(),
+        image_url: imageUrl.trim(),
         description: description.trim(),
         auth_mode: authMode,
         max_capacity: Number(maxCapacity) || 0,
         status,
+        auto_reply_wa: autoReplyWa,
       });
       onClose();
     } catch (err) {
@@ -61,7 +65,7 @@ export default function CreateEventModal({ onClose, onCreate }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
               {error}
@@ -135,6 +139,34 @@ export default function CreateEventModal({ onClose, onCreate }) {
           </div>
 
           <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Banner Image URL <span className="text-xs text-slate-400">(16:9 ratio, link only)</span>
+            </label>
+            <div className="relative">
+              <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://example.com/poster-16x9.jpg"
+                className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+              />
+            </div>
+            {imageUrl.trim() && (
+              <div className="mt-2 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video">
+                <img
+                  src={imageUrl.trim()}
+                  alt="16:9 Banner Preview"
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
             <textarea
               rows={3}
@@ -182,6 +214,24 @@ export default function CreateEventModal({ onClose, onCreate }) {
               </select>
             </div>
           </div>
+
+          <label className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoReplyWa}
+              onChange={(e) => setAutoReplyWa(e.target.checked)}
+              className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+            />
+            <div className="text-xs sm:text-sm">
+              <span className="font-semibold text-emerald-900 inline-flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4 text-emerald-600" />
+                Auto-Reply WhatsApp (Wasapla.org)
+              </span>
+              <p className="text-xs text-emerald-700 mt-0.5">
+                Hantar pengesahan WhatsApp secara automatik ke nombor peserta sejurus RSVP berjaya.
+              </p>
+            </div>
+          </label>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
             <button

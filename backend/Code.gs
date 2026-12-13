@@ -4,6 +4,8 @@
  * Security Model:
  * - Spreadsheet ID is read from Script Properties (`SPREADSHEET_ID`) or the bound ActiveSpreadsheet.
  * - Optional `GOOGLE_CLIENT_ID` Script Property enforces strict OAuth `aud` claim verification.
+ * - Wasapla API credentials (`WASAPLA_MATCHING_URL`, `WASAPLA_API_KEY`, `WASAPLA_DOMAIN`)
+ *   are stored strictly in Script Properties, never in frontend code.
  * - Admin endpoints verify the Google ID Token via Google's `tokeninfo` endpoint AND check the
  *   `Admins` whitelist sheet on every request.
  * - Write operations acquire `LockService.getScriptLock()` to prevent race conditions.
@@ -29,16 +31,20 @@ var HEADERS = {
     'status',
     'created_by',
     'created_at',
+    'image_url',
+    'auto_reply_wa',
   ],
   RSVPs: [
     'rsvp_id',
     'event_id',
     'attendee_name',
     'attendee_email',
+    'attendee_phone',
     'auth_method',
     'rsvp_status',
     'notes',
     'updated_at',
+    'wa_sent_at',
   ],
 };
 
@@ -47,12 +53,12 @@ var VALID_EVENT_STATUSES = ['ACTIVE', 'CLOSED'];
 var VALID_RSVP_STATUSES = ['GOING', 'MAYBE', 'NOT_GOING'];
 
 /**
- * Run this once manually from the Apps Script Editor to initialize all tabs and headers.
+ * Run this once manually from the Apps Script Editor to initialize or migrate tabs and headers.
  */
 function setupDatabase() {
   var ss = getSpreadsheet_();
   ensureDatabaseReady_(ss);
-  Logger.log('Database initialized for spreadsheet: ' + ss.getName() + ' (' + ss.getId() + ')');
+  Logger.log('Database initialized/migrated for spreadsheet: ' + ss.getName() + ' (' + ss.getId() + ')');
 }
 
 /**
@@ -128,6 +134,11 @@ function doPost(e) {
       case 'adminGetRsvps':
         return jsonResponse_(handleAdminGetRsvps_(ss, body));
 
+      case 'adminSendWasapla':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminSendWasapla_(ss, body);
+        }));
+
       default:
         return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });
     }
@@ -168,6 +179,8 @@ function handleGetEvent_(ss, eventId) {
       auth_mode: String(eventRow.auth_mode || 'BOTH'),
       max_capacity: Number(eventRow.max_capacity || 0),
       status: String(eventRow.status || 'ACTIVE'),
+      image_url: String(eventRow.image_url || ''),
+      auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
     },
     counts: counts,
   };
@@ -177,12 +190,16 @@ function handleSubmitRsvp_(ss, body) {
   var eventId = String(body.eventId || '').trim();
   var rsvpStatus = String(body.rsvpStatus || '').trim().toUpperCase();
   var notes = String(body.notes || '').trim().slice(0, 500);
+  var attendeePhone = normalizePhone_(body.attendeePhone || '');
 
   if (!eventId) {
     return { ok: false, error: 'Missing eventId' };
   }
   if (VALID_RSVP_STATUSES.indexOf(rsvpStatus) === -1) {
     return { ok: false, error: 'Invalid rsvpStatus. Must be GOING, MAYBE, or NOT_GOING.' };
+  }
+  if (!isValidMalaysiaPhone_(attendeePhone)) {
+    return { ok: false, error: 'Sila masukkan nombor telefon yang sah (format: 01212345678).' };
   }
 
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
@@ -231,24 +248,29 @@ function handleSubmitRsvp_(ss, body) {
 
   var rsvpSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
   var data = rsvpSheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+
   var existingRowIndex = -1;
   var existingPreviousStatus = '';
+  var existingWaSentAt = '';
   var goingCount = 0;
 
-  // Row 0 is headers:
-  // [0]=rsvp_id, [1]=event_id, [2]=attendee_name, [3]=attendee_email, [4]=auth_method, [5]=rsvp_status, [6]=notes, [7]=updated_at
   for (var r = 1; r < data.length; r++) {
-    var rowEventId = String(data[r][1]).trim();
-    var rowEmail = String(data[r][3]).trim().toLowerCase();
-    var rowStatus = String(data[r][5]).trim().toUpperCase();
+    var rowEventId = String(data[r][colIdx.event_id] || '').trim();
+    var rowEmail = String(data[r][colIdx.attendee_email] || '').trim().toLowerCase();
+    var rowStatus = String(data[r][colIdx.rsvp_status] || '').trim().toUpperCase();
 
     if (rowEventId === eventId) {
       if (rowStatus === 'GOING') {
         goingCount++;
       }
       if (rowEmail === attendeeEmail) {
-        existingRowIndex = r + 1; // 1-based sheet row
+        existingRowIndex = r + 1;
         existingPreviousStatus = rowStatus;
+        if (colIdx.wa_sent_at !== undefined) {
+          existingWaSentAt = String(data[r][colIdx.wa_sent_at] || '');
+        }
       }
     }
   }
@@ -260,17 +282,38 @@ function handleSubmitRsvp_(ss, body) {
   }
 
   var nowIso = new Date().toISOString();
-  var rsvpId = existingRowIndex > 0 ? String(data[existingRowIndex - 1][0]) : Utilities.getUuid();
-  var rowValues = [
-    rsvpId,
-    eventId,
-    attendeeName,
-    attendeeEmail,
-    authMethod,
-    rsvpStatus,
-    notes,
-    nowIso,
-  ];
+  var rsvpId = existingRowIndex > 0 ? String(data[existingRowIndex - 1][colIdx.rsvp_id]) : Utilities.getUuid();
+  var waSentAt = existingWaSentAt;
+  var waAutoSent = false;
+
+  // Auto-reply WhatsApp via Wasapla.org if enabled on this event
+  if (parseBool_(eventRow.auto_reply_wa) && hasWasaplaConfig_()) {
+    try {
+      var autoMsg = buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus);
+      sendWasaplaMessage_(attendeePhone, autoMsg);
+      waSentAt = nowIso;
+      waAutoSent = true;
+    } catch (waErr) {
+      Logger.log('Wasapla auto-reply failed: ' + waErr.message);
+    }
+  }
+
+  var rowObj = {
+    rsvp_id: rsvpId,
+    event_id: eventId,
+    attendee_name: attendeeName,
+    attendee_email: attendeeEmail,
+    attendee_phone: attendeePhone,
+    auth_method: authMethod,
+    rsvp_status: rsvpStatus,
+    notes: notes,
+    updated_at: nowIso,
+    wa_sent_at: waSentAt,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return rowObj[h] !== undefined ? rowObj[h] : '';
+  });
 
   if (existingRowIndex > 0) {
     rsvpSheet.getRange(existingRowIndex, 1, 1, rowValues.length).setValues([rowValues]);
@@ -283,16 +326,8 @@ function handleSubmitRsvp_(ss, body) {
   return {
     ok: true,
     updated: existingRowIndex > 0,
-    rsvp: {
-      rsvp_id: rsvpId,
-      event_id: eventId,
-      attendee_name: attendeeName,
-      attendee_email: attendeeEmail,
-      auth_method: authMethod,
-      rsvp_status: rsvpStatus,
-      notes: notes,
-      updated_at: nowIso,
-    },
+    waAutoSent: waAutoSent,
+    rsvp: rowObj,
     counts: updatedCounts,
   };
 }
@@ -335,6 +370,8 @@ function handleAdminListEvents_(ss, body) {
       status: String(ev.status || 'ACTIVE'),
       created_by: String(ev.created_by || ''),
       created_at: String(ev.created_at || ''),
+      image_url: String(ev.image_url || ''),
+      auto_reply_wa: parseBool_(ev.auto_reply_wa),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
     });
   }
@@ -344,6 +381,7 @@ function handleAdminListEvents_(ss, body) {
     admin: admin,
     events: result,
     spreadsheetUrl: ss.getUrl(),
+    wasaplaConfigured: hasWasaplaConfig_(),
   };
 }
 
@@ -384,40 +422,39 @@ function handleAdminCreateEvent_(ss, body) {
   }
 
   var maxCapacity = Math.max(0, parseInt(payload.max_capacity, 10) || 0);
+  var imageUrl = String(payload.image_url || '').trim();
+  var autoReplyWa = parseBool_(payload.auto_reply_wa);
   var nowIso = new Date().toISOString();
 
-  var rowValues = [
-    eventId,
-    eventName,
-    String(payload.event_date || '').trim(),
-    String(payload.event_time || '').trim(),
-    String(payload.location || '').trim(),
-    String(payload.description || '').trim(),
-    authMode,
-    maxCapacity,
-    status,
-    admin.email,
-    nowIso,
-  ];
+  var eventSheet = ss.getSheetByName(SHEET_NAMES.EVENTS);
+  var headers = eventSheet.getDataRange().getValues()[0];
+  var eventObj = {
+    event_id: eventId,
+    event_name: eventName,
+    event_date: String(payload.event_date || '').trim(),
+    event_time: String(payload.event_time || '').trim(),
+    location: String(payload.location || '').trim(),
+    description: String(payload.description || '').trim(),
+    auth_mode: authMode,
+    max_capacity: maxCapacity,
+    status: status,
+    created_by: admin.email,
+    created_at: nowIso,
+    image_url: imageUrl,
+    auto_reply_wa: autoReplyWa ? 'TRUE' : 'FALSE',
+  };
 
-  ss.getSheetByName(SHEET_NAMES.EVENTS).appendRow(rowValues);
+  var rowValues = headers.map(function (h) {
+    return eventObj[h] !== undefined ? eventObj[h] : '';
+  });
+  eventSheet.appendRow(rowValues);
+
+  eventObj.auto_reply_wa = autoReplyWa;
+  eventObj.counts = { going: 0, maybe: 0, notGoing: 0, total: 0 };
 
   return {
     ok: true,
-    event: {
-      event_id: eventId,
-      event_name: eventName,
-      event_date: String(payload.event_date || '').trim(),
-      event_time: String(payload.event_time || '').trim(),
-      location: String(payload.location || '').trim(),
-      description: String(payload.description || '').trim(),
-      auth_mode: authMode,
-      max_capacity: maxCapacity,
-      status: status,
-      created_by: admin.email,
-      created_at: nowIso,
-      counts: { going: 0, maybe: 0, notGoing: 0, total: 0 },
-    },
+    event: eventObj,
   };
 }
 
@@ -466,6 +503,10 @@ function handleAdminUpdateEvent_(ss, body) {
     updates.max_capacity = Math.max(0, parseInt(updates.max_capacity, 10) || 0);
   }
 
+  if (updates.auto_reply_wa !== undefined) {
+    updates.auto_reply_wa = parseBool_(updates.auto_reply_wa) ? 'TRUE' : 'FALSE';
+  }
+
   var editableFields = [
     'event_name',
     'event_date',
@@ -475,6 +516,8 @@ function handleAdminUpdateEvent_(ss, body) {
     'auth_mode',
     'max_capacity',
     'status',
+    'image_url',
+    'auto_reply_wa',
   ];
 
   var rowArr = data[targetRow - 1];
@@ -509,15 +552,183 @@ function handleAdminGetRsvps_(ss, body) {
         event_id: String(rsvps[i].event_id),
         attendee_name: String(rsvps[i].attendee_name),
         attendee_email: String(rsvps[i].attendee_email),
+        attendee_phone: String(rsvps[i].attendee_phone || ''),
         auth_method: String(rsvps[i].auth_method),
         rsvp_status: String(rsvps[i].rsvp_status),
         notes: String(rsvps[i].notes || ''),
         updated_at: String(rsvps[i].updated_at || ''),
+        wa_sent_at: String(rsvps[i].wa_sent_at || ''),
       });
     }
   }
 
   return { ok: true, rsvps: list };
+}
+
+function handleAdminSendWasapla_(ss, body) {
+  requireAdmin_(ss, body.idToken);
+
+  if (!hasWasaplaConfig_()) {
+    return {
+      ok: false,
+      error:
+        'Wasapla API belum dikonfigurasi. Sila tambah WASAPLA_MATCHING_URL, WASAPLA_API_KEY, dan WASAPLA_DOMAIN dalam Script Properties di Google Apps Script.',
+    };
+  }
+
+  var eventId = String(body.eventId || '').trim();
+  var rsvpIds = body.rsvpIds || [];
+  var customMessage = String(body.customMessage || '').trim();
+
+  if (!eventId || !Array.isArray(rsvpIds) || rsvpIds.length === 0) {
+    return { ok: false, error: 'Missing eventId or selected rsvpIds.' };
+  }
+
+  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var eventRow = null;
+  for (var i = 0; i < events.length; i++) {
+    if (String(events[i].event_id).trim() === eventId) {
+      eventRow = events[i];
+      break;
+    }
+  }
+  if (!eventRow) {
+    return { ok: false, error: 'Event not found' };
+  }
+
+  var rsvpSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
+  var data = rsvpSheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+
+  var targetSet = {};
+  for (var k = 0; k < rsvpIds.length; k++) {
+    targetSet[String(rsvpIds[k])] = true;
+  }
+
+  var results = [];
+  var nowIso = new Date().toISOString();
+
+  for (var r = 1; r < data.length; r++) {
+    var rowId = String(data[r][colIdx.rsvp_id] || '').trim();
+    var rowEvId = String(data[r][colIdx.event_id] || '').trim();
+
+    if (rowEvId === eventId && targetSet[rowId]) {
+      var name = String(data[r][colIdx.attendee_name] || '');
+      var phone = normalizePhone_(data[r][colIdx.attendee_phone] || '');
+      var status = String(data[r][colIdx.rsvp_status] || 'GOING');
+
+      if (!phone) {
+        results.push({ rsvp_id: rowId, ok: false, error: 'Tiada nombor telefon' });
+        continue;
+      }
+
+      var msg = customMessage
+        ? applyMessageTemplate_(customMessage, eventRow, name, status)
+        : buildSelectedMessage_(eventRow, name);
+
+      try {
+        sendWasaplaMessage_(phone, msg);
+        if (colIdx.wa_sent_at !== undefined) {
+          rsvpSheet.getRange(r + 1, colIdx.wa_sent_at + 1).setValue(nowIso);
+        }
+        results.push({ rsvp_id: rowId, ok: true, wa_sent_at: nowIso });
+      } catch (err) {
+        results.push({ rsvp_id: rowId, ok: false, error: err.message });
+      }
+    }
+  }
+
+  return { ok: true, results: results };
+}
+
+/* ============================================================================
+ * Wasapla.org API v2.0 Integration
+ * ========================================================================== */
+
+function hasWasaplaConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  return Boolean(
+    props.getProperty('WASAPLA_MATCHING_URL') &&
+    props.getProperty('WASAPLA_API_KEY') &&
+    props.getProperty('WASAPLA_DOMAIN')
+  );
+}
+
+function sendWasaplaMessage_(phone, message) {
+  var props = PropertiesService.getScriptProperties();
+  var matchingUrl = String(props.getProperty('WASAPLA_MATCHING_URL') || '').replace(/\/+$/, '');
+  var apiKey = String(props.getProperty('WASAPLA_API_KEY') || '').trim();
+  var domain = String(props.getProperty('WASAPLA_DOMAIN') || '').trim();
+
+  if (!matchingUrl || !apiKey || !domain) {
+    throw new Error('Wasapla Script Properties incomplete');
+  }
+
+  var url = matchingUrl + '/send';
+  var res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'X-App-Domain': domain,
+    },
+    payload: JSON.stringify({
+      phone: phone,
+      message: message,
+    }),
+  });
+
+  var code = res.getResponseCode();
+  var text = res.getContentText();
+  var parsed = {};
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {}
+
+  if (code < 200 || code >= 300 || parsed.success === false) {
+    throw new Error(parsed.error || parsed.message || 'Wasapla HTTP ' + code);
+  }
+  return parsed;
+}
+
+function buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus) {
+  var dateStr = formatSheetDate_(eventRow.event_date);
+  var timeStr = formatSheetTime_(eventRow.event_time);
+  var lines = [
+    'Hai ' + attendeeName + '! Terima kasih atas RSVP anda.',
+    '',
+    'Acara: ' + eventRow.event_name,
+    'Status: ' + rsvpStatus,
+  ];
+  if (dateStr) lines.push('Tarikh: ' + dateStr + (timeStr ? ' • ' + timeStr : ''));
+  if (eventRow.location) lines.push('Lokasi: ' + eventRow.location);
+  return lines.join('\n');
+}
+
+function buildSelectedMessage_(eventRow, attendeeName) {
+  var dateStr = formatSheetDate_(eventRow.event_date);
+  var timeStr = formatSheetTime_(eventRow.event_time);
+  var lines = [
+    'Tahniah ' + attendeeName + '! Penyertaan anda telah *TERPILIH* untuk:',
+    '',
+    '*' + eventRow.event_name + '*',
+  ];
+  if (dateStr) lines.push('Tarikh: ' + dateStr + (timeStr ? ' • ' + timeStr : ''));
+  if (eventRow.location) lines.push('Lokasi: ' + eventRow.location);
+  lines.push('', 'Jumpa anda di sana!');
+  return lines.join('\n');
+}
+
+function applyMessageTemplate_(template, eventRow, attendeeName, rsvpStatus) {
+  return template
+    .replace(/\{name\}/gi, attendeeName)
+    .replace(/\{event\}/gi, String(eventRow.event_name || ''))
+    .replace(/\{date\}/gi, formatSheetDate_(eventRow.event_date))
+    .replace(/\{time\}/gi, formatSheetTime_(eventRow.event_time))
+    .replace(/\{location\}/gi, String(eventRow.location || ''))
+    .replace(/\{status\}/gi, rsvpStatus);
 }
 
 /* ============================================================================
@@ -598,12 +809,33 @@ function ensureDatabaseReady_(ss) {
     if (!sheet) {
       sheet = ss.insertSheet(name);
     }
+    var expectedHeaders = HEADERS[name];
     if (sheet.getLastRow() === 0) {
-      var headers = HEADERS[name];
-      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+      sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]).setFontWeight('bold');
       sheet.setFrozenRows(1);
+    } else {
+      // Auto-migrate any newly added columns without disturbing existing rows
+      var currentHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      var missing = [];
+      for (var c = 0; c < expectedHeaders.length; c++) {
+        if (currentHeaders.indexOf(expectedHeaders[c]) === -1) {
+          missing.push(expectedHeaders[c]);
+        }
+      }
+      if (missing.length > 0) {
+        var startCol = currentHeaders.length + 1;
+        sheet.getRange(1, startCol, 1, missing.length).setValues([missing]).setFontWeight('bold');
+      }
     }
   }
+}
+
+function indexMap_(headers) {
+  var map = {};
+  for (var i = 0; i < headers.length; i++) {
+    map[String(headers[i]).trim()] = i;
+  }
+  return map;
 }
 
 function getSheetObjects_(ss, sheetName) {
@@ -665,6 +897,20 @@ function jsonResponse_(obj) {
 
 function isValidEmail_(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function normalizePhone_(phone) {
+  return String(phone || '').replace(/[\s\-\(\)\+]/g, '').trim();
+}
+
+function isValidMalaysiaPhone_(phone) {
+  return /^01\d{8,9}$/.test(phone) || /^0\d{8,11}$/.test(phone);
+}
+
+function parseBool_(val) {
+  if (typeof val === 'boolean') return val;
+  var str = String(val || '').trim().toUpperCase();
+  return str === 'TRUE' || str === '1' || str === 'YES';
 }
 
 function formatSheetDate_(val) {
