@@ -16,6 +16,53 @@ import UserParticipationPanel from '../components/UserParticipationPanel';
 
 const SESSION_KEY = 'rsvp_admin_token';
 
+function buildFallbackAnalytics(events) {
+  let totalGoing = 0;
+  let totalMaybe = 0;
+  let totalNotGoing = 0;
+  let totalRsvps = 0;
+  const eventBreakdown = events.map((ev) => {
+    const g = ev.counts?.going || 0;
+    const m = ev.counts?.maybe || 0;
+    const ng = ev.counts?.notGoing || 0;
+    const t = ev.counts?.total || 0;
+    totalGoing += g;
+    totalMaybe += m;
+    totalNotGoing += ng;
+    totalRsvps += t;
+    return {
+      event_id: ev.event_id,
+      event_name: ev.event_name,
+      status: ev.status,
+      going: g,
+      maybe: m,
+      notGoing: ng,
+      total: t,
+      max_capacity: ev.max_capacity || 0,
+    };
+  });
+
+  return {
+    summary: {
+      totalEvents: events.length,
+      activeEvents: events.filter((e) => e.status === 'ACTIVE').length,
+      totalRsvps,
+      totalGoing,
+      totalMaybe,
+      totalNotGoing,
+      uniqueParticipants: 0,
+      multiEventParticipants: 0,
+      maxEventsJoined: 0,
+      avgEventsPerUser: 0,
+      waSentCount: 0,
+    },
+    authBreakdown: { googleSso: 0, emailGuest: 0 },
+    multiEventDistribution: { one: 0, two: 0, threePlus: 0 },
+    dailyTrend: [],
+    eventBreakdown,
+  };
+}
+
 export default function AdminPage() {
   const [idToken, setIdToken] = useState(() => sessionStorage.getItem(SESSION_KEY) || '');
   const [adminUser, setAdminUser] = useState(null);
@@ -25,6 +72,7 @@ export default function AdminPage() {
   const [users, setUsers] = useState([]);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
   const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
+  const [backendOutdated, setBackendOutdated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -49,14 +97,26 @@ export default function AdminPage() {
     setError('');
     try {
       const res = await adminGetDashboard(token);
-      setAdminUser(res.admin);
-      setEvents(res.events || []);
-      setAnalytics(res.analytics || null);
+      const role = String(res.admin?.role || 'ADMIN').toUpperCase();
+      const email = String(res.admin?.email || '').toLowerCase();
+      const hasNewBackend = Boolean(res.analytics);
+
+      let visibleEvents = res.events || [];
+      if (!hasNewBackend && role !== 'SUPER_ADMIN') {
+        visibleEvents = visibleEvents.filter(
+          (ev) => String(ev.created_by || '').trim().toLowerCase() === email
+        );
+      }
+
+      setAdminUser({ ...res.admin, role, email });
+      setEvents(visibleEvents);
+      setAnalytics(res.analytics || buildFallbackAnalytics(visibleEvents));
       setAdmins(res.admins || []);
       setUsers(res.users || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
-      if (res.admin?.role !== 'SUPER_ADMIN') {
+      setBackendOutdated(!hasNewBackend);
+      if (role !== 'SUPER_ADMIN') {
         setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
       }
     } catch (err) {
@@ -444,6 +504,18 @@ export default function AdminPage() {
 
           <div className="app-content">
             <div className="container-fluid">
+              {backendOutdated && (
+                <div className="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+                  <i className="bi bi-exclamation-triangle-fill"></i>
+                  <span>
+                    <strong>Google Apps Script masih menggunakan versi lama:</strong> Sila salin
+                    semula kod <code>backend/Code.gs</code> ke Apps Script dan cipta{' '}
+                    <strong>New version</strong> di <em>Deploy &rarr; Manage deployments</em> untuk
+                    mengaktifkan trend harian, senarai Admin, dan direktori peserta pelbagai acara.
+                  </span>
+                </div>
+              )}
+
               {!isSuperAdmin && (
                 <div className="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3">
                   <i className="bi bi-info-circle-fill"></i>

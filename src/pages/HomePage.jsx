@@ -9,6 +9,7 @@ export default function HomePage() {
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [fetchError, setFetchError] = useState('');
+  const [backendOutdated, setBackendOutdated] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -17,10 +18,20 @@ export default function HomePage() {
     setLoadingEvents(true);
     listPublicEvents()
       .then((res) => {
-        if (active) setEvents(res.events || []);
+        if (active) {
+          setEvents(res.events || []);
+          setBackendOutdated(false);
+        }
       })
       .catch((err) => {
-        if (active) setFetchError(err.message || 'Gagal memuatkan senarai acara.');
+        if (!active) return;
+        const msg = err.message || 'Gagal memuatkan senarai acara.';
+        if (msg.includes('Unknown GET action')) {
+          setBackendOutdated(true);
+          setFetchError('');
+        } else {
+          setFetchError(msg);
+        }
       })
       .finally(() => {
         if (active) setLoadingEvents(false);
@@ -100,6 +111,12 @@ export default function HomePage() {
         <div className="text-center py-5 text-body-secondary">
           <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
           Memuatkan senarai acara...
+        </div>
+      ) : backendOutdated ? (
+        <div className="alert alert-info small">
+          <i className="bi bi-info-circle me-2"></i>
+          Senarai acara automatik memerlukan versi terkini <code>backend/Code.gs</code> di Google Apps Script.
+          Anda masih boleh membuka acara terus menggunakan ID acara di atas.
         </div>
       ) : fetchError ? (
         <div className="alert alert-danger small">{fetchError}</div>
