@@ -30,13 +30,6 @@ export default function Navbar() {
             <i className="bi bi-house-door me-1"></i>
             Utama
           </Link>
-          <Link
-            to="/admin"
-            className={`btn btn-sm ${isAdmin ? 'btn-primary' : 'btn-outline-light'}`}
-          >
-            <i className="bi bi-shield-lock me-1"></i>
-            Admin
-          </Link>
         </div>
       </div>
     </nav>

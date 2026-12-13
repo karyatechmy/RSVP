@@ -290,16 +290,15 @@ export default function AdminPage() {
     activeTab === 'dashboard'
       ? 'Dashboard & Analitik'
       : activeTab === 'events'
-      ? 'Pengurusan Acara'
-      : activeTab === 'users'
-      ? 'Peserta & Pelbagai Acara'
-      : 'Pengurusan Admin';
+        ? 'Pengurusan Acara'
+        : activeTab === 'users'
+          ? 'Peserta & Pelbagai Acara'
+          : 'Pengurusan Admin';
 
   return (
     <div
-      className={`layout-fixed sidebar-expand-lg sidebar-mini app-loaded bg-body-tertiary ${
-        sidebarCollapsed ? 'sidebar-collapse' : ''
-      } ${sidebarOpen ? 'sidebar-open' : ''}`}
+      className={`layout-fixed sidebar-expand-lg sidebar-mini app-loaded bg-body-tertiary ${sidebarCollapsed ? 'sidebar-collapse' : ''
+        } ${sidebarOpen ? 'sidebar-open' : ''}`}
     >
       <div className="app-wrapper">
         {/* AdminLTE Top Header */}
@@ -324,9 +323,8 @@ export default function AdminPage() {
             <ul className="navbar-nav ms-auto align-items-center gap-2">
               <li className="nav-item d-none d-sm-inline-block">
                 <span
-                  className={`badge ${
-                    isSuperAdmin ? 'text-bg-danger' : 'text-bg-primary'
-                  } text-uppercase`}
+                  className={`badge ${isSuperAdmin ? 'text-bg-danger' : 'text-bg-primary'
+                    } text-uppercase`}
                 >
                   {adminUser?.role}
                 </span>
@@ -391,9 +389,8 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => selectNavTab('dashboard')}
-                    className={`nav-link w-100 text-start border-0 bg-transparent ${
-                      activeTab === 'dashboard' ? 'active' : ''
-                    }`}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'dashboard' ? 'active' : ''
+                      }`}
                   >
                     <i className="nav-icon bi bi-speedometer2"></i>
                     <p>Dashboard &amp; Analitik</p>
@@ -404,9 +401,8 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => selectNavTab('events')}
-                    className={`nav-link w-100 text-start border-0 bg-transparent ${
-                      activeTab === 'events' ? 'active' : ''
-                    }`}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'events' ? 'active' : ''
+                      }`}
                   >
                     <i className="nav-icon bi bi-calendar-event"></i>
                     <p>
@@ -423,9 +419,8 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => selectNavTab('users')}
-                        className={`nav-link w-100 text-start border-0 bg-transparent ${
-                          activeTab === 'users' ? 'active' : ''
-                        }`}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'users' ? 'active' : ''
+                          }`}
                       >
                         <i className="nav-icon bi bi-people"></i>
                         <p>
@@ -439,9 +434,8 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => selectNavTab('admins')}
-                        className={`nav-link w-100 text-start border-0 bg-transparent ${
-                          activeTab === 'admins' ? 'active' : ''
-                        }`}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'admins' ? 'active' : ''
+                          }`}
                       >
                         <i className="nav-icon bi bi-shield-lock"></i>
                         <p>
@@ -681,11 +675,10 @@ export default function AdminPage() {
                                 <td className="ps-3">
                                   <div className="d-flex align-items-center gap-2 mb-1">
                                     <span
-                                      className={`badge ${
-                                        ev.status === 'ACTIVE'
-                                          ? 'text-bg-success'
-                                          : 'text-bg-secondary'
-                                      }`}
+                                      className={`badge ${ev.status === 'ACTIVE'
+                                        ? 'text-bg-success'
+                                        : 'text-bg-secondary'
+                                        }`}
                                     >
                                       {ev.status}
                                     </span>
@@ -752,9 +745,8 @@ export default function AdminPage() {
                                         auto_reply_wa: !ev.auto_reply_wa,
                                       })
                                     }
-                                    className={`btn btn-sm py-0 px-2 ${
-                                      ev.auto_reply_wa ? 'btn-success' : 'btn-outline-secondary'
-                                    }`}
+                                    className={`btn btn-sm py-0 px-2 ${ev.auto_reply_wa ? 'btn-success' : 'btn-outline-secondary'
+                                      }`}
                                   >
                                     {ev.auto_reply_wa ? 'ON' : 'OFF'}
                                   </button>
@@ -770,11 +762,10 @@ export default function AdminPage() {
                                           status: ev.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE',
                                         })
                                       }
-                                      className={`btn btn-sm py-0 px-2 ${
-                                        ev.status === 'ACTIVE'
-                                          ? 'btn-outline-warning'
-                                          : 'btn-outline-success'
-                                      }`}
+                                      className={`btn btn-sm py-0 px-2 ${ev.status === 'ACTIVE'
+                                        ? 'btn-outline-warning'
+                                        : 'btn-outline-success'
+                                        }`}
                                     >
                                       {ev.status === 'ACTIVE' ? 'Tutup' : 'Buka'}
                                     </button>
@@ -793,9 +784,8 @@ export default function AdminPage() {
                                       title="Salin Pautan RSVP"
                                     >
                                       <i
-                                        className={`bi ${
-                                          copiedId === ev.event_id ? 'bi-check-lg text-success' : 'bi-clipboard'
-                                        }`}
+                                        className={`bi ${copiedId === ev.event_id ? 'bi-check-lg text-success' : 'bi-clipboard'
+                                          }`}
                                       ></i>
                                     </button>
                                     <Link
