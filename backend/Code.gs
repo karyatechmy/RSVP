@@ -69,7 +69,8 @@ var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
  */
 function setupDatabase() {
   var ss = getSpreadsheet_();
-  ensureDatabaseReady_(ss);
+  ensureDatabaseReady_(ss, true);
+  invalidatePublicCache_();
   Logger.log('Database initialized/migrated for spreadsheet: ' + ss.getName() + ' (' + ss.getId() + ')');
 }
 
@@ -190,6 +191,14 @@ function doPost(e) {
  * ========================================================================== */
 
 function handleListPublicEvents_(ss) {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('public_events_v1');
+  if (cached) {
+    try {
+      return JSON.parse(cached);
+    } catch (e) {}
+  }
+
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
   var speakersData = getSpeakersMap_(ss);
@@ -224,10 +233,23 @@ function handleListPublicEvents_(ss) {
     });
   }
 
-  return { ok: true, events: list };
+  var result = { ok: true, events: list };
+  try {
+    cache.put('public_events_v1', JSON.stringify(result), 60);
+  } catch (e) {}
+  return result;
 }
 
 function handleGetEvent_(ss, eventId) {
+  var cache = CacheService.getScriptCache();
+  var cacheKey = 'event_' + eventId.slice(0, 120);
+  var cached = cache.get(cacheKey);
+  if (cached) {
+    try {
+      return JSON.parse(cached);
+    } catch (e) {}
+  }
+
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var eventRow = null;
   for (var i = 0; i < events.length; i++) {
@@ -241,11 +263,10 @@ function handleGetEvent_(ss, eventId) {
     return { ok: false, error: 'Event not found' };
   }
 
-  var counts = getEventRsvpCounts_(ss, eventId);
+  var stats = getEventStatsAndPreview_(ss, eventId);
   var speakersData = getSpeakersMap_(ss);
-  var attendeesPreview = getEventAttendeesPreview_(ss, eventId);
 
-  return {
+  var result = {
     ok: true,
     event: {
       event_id: String(eventRow.event_id),
@@ -264,9 +285,14 @@ function handleGetEvent_(ss, eventId) {
       auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
       speakers: resolveEventSpeakers_(eventRow.speakers, speakersData.map),
     },
-    counts: counts,
-    attendeesPreview: attendeesPreview,
+    counts: stats.counts,
+    attendeesPreview: stats.attendeesPreview,
   };
+
+  try {
+    cache.put(cacheKey, JSON.stringify(result), 60);
+  } catch (e) {}
+  return result;
 }
 
 function handleSubmitRsvp_(ss, body) {
@@ -411,8 +437,8 @@ function handleSubmitRsvp_(ss, body) {
     rsvpSheet.appendRow(rowValues);
   }
 
-  var updatedCounts = getEventRsvpCounts_(ss, eventId);
-  var updatedPreview = getEventAttendeesPreview_(ss, eventId);
+  var stats = getEventStatsAndPreview_(ss, eventId);
+  invalidatePublicCache_(eventId);
 
   return {
     ok: true,
@@ -420,8 +446,8 @@ function handleSubmitRsvp_(ss, body) {
     waAutoSent: waAutoSent,
     waError: waError || undefined,
     rsvp: rowObj,
-    counts: updatedCounts,
-    attendeesPreview: updatedPreview,
+    counts: stats.counts,
+    attendeesPreview: stats.attendeesPreview,
   };
 }
 
@@ -581,6 +607,7 @@ function handleAdminCreateEvent_(ss, body) {
 
   eventObj.auto_reply_wa = autoReplyWa;
   eventObj.counts = { going: 0, maybe: 0, notGoing: 0, total: 0 };
+  invalidatePublicCache_(eventId);
 
   return {
     ok: true,
@@ -674,6 +701,7 @@ function handleAdminUpdateEvent_(ss, body) {
   }
 
   sheet.getRange(targetRow, 1, 1, rowArr.length).setValues([rowArr]);
+  invalidatePublicCache_(eventId);
 
   return { ok: true, eventId: eventId };
 }
@@ -902,6 +930,7 @@ function handleAdminAddSpeaker_(ss, body) {
     return obj[h] !== undefined ? obj[h] : '';
   });
   sheet.appendRow(rowValues);
+  invalidatePublicCache_();
 
   return {
     ok: true,
@@ -932,6 +961,8 @@ function handleAdminRemoveSpeaker_(ss, body) {
   if (!deleted) {
     return { ok: false, error: 'Speaker tidak dijumpai.' };
   }
+
+  invalidatePublicCache_();
 
   return {
     ok: true,
@@ -991,35 +1022,47 @@ function resolveEventSpeakers_(raw, speakersMap) {
   return result;
 }
 
-function getEventAttendeesPreview_(ss, eventId) {
+function getEventStatsAndPreview_(ss, eventId) {
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
-  var list = [];
+  var counts = { going: 0, maybe: 0, notGoing: 0, total: 0 };
+  var preview = [];
+
   for (var i = 0; i < rsvps.length; i++) {
     var r = rsvps[i];
     if (String(r.event_id || '').trim() !== eventId) continue;
-    if (String(r.rsvp_status || '').toUpperCase() !== 'GOING') continue;
+    var st = String(r.rsvp_status || '').toUpperCase();
+    if (st === 'GOING') {
+      counts.going++;
+      var name = String(r.attendee_name || '').trim();
+      var email = String(r.attendee_email || '').trim();
+      var initial = (name || email || '?').charAt(0).toUpperCase();
+      var authMethod = String(r.auth_method || '');
+      var picture = authMethod === 'GOOGLE_SSO' ? String(r.attendee_picture || '').trim() : '';
 
-    var name = String(r.attendee_name || '').trim();
-    var email = String(r.attendee_email || '').trim();
-    var initial = (name || email || '?').charAt(0).toUpperCase();
-    var authMethod = String(r.auth_method || '');
-    var picture = authMethod === 'GOOGLE_SSO' ? String(r.attendee_picture || '').trim() : '';
-
-    list.push({
-      name: name || 'Peserta',
-      picture: picture,
-      initial: initial,
-      auth_method: authMethod,
-      updated_at: String(r.updated_at || ''),
-    });
+      preview.push({
+        name: name || 'Peserta',
+        picture: picture,
+        initial: initial,
+        auth_method: authMethod,
+        updated_at: String(r.updated_at || ''),
+      });
+    } else if (st === 'MAYBE') {
+      counts.maybe++;
+    } else if (st === 'NOT_GOING') {
+      counts.notGoing++;
+    }
+    counts.total++;
   }
 
-  // Latest RSVP first (yang terkini di depan)
-  list.sort(function (a, b) {
+  preview.sort(function (a, b) {
     return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
   });
 
-  return list;
+  return { counts: counts, attendeesPreview: preview };
+}
+
+function getEventAttendeesPreview_(ss, eventId) {
+  return getEventStatsAndPreview_(ss, eventId).attendeesPreview;
 }
 
 /* ============================================================================
@@ -1443,6 +1486,26 @@ function verifyGoogleIdToken_(idToken) {
     throw new Error('Missing Google ID token.');
   }
 
+  var cache = CacheService.getScriptCache();
+  var tokenKey = '';
+  try {
+    var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken);
+    tokenKey = 'tok_' + digest.map(function (b) {
+      return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+    }).join('').slice(0, 32);
+    var cachedRaw = cache.get(tokenKey);
+    if (cachedRaw) {
+      var cachedUser = JSON.parse(cachedRaw);
+      if (cachedUser && cachedUser.exp && cachedUser.exp > Math.floor(Date.now() / 1000)) {
+        return {
+          email: cachedUser.email,
+          name: cachedUser.name,
+          picture: cachedUser.picture,
+        };
+      }
+    }
+  } catch (e) {}
+
   var url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken);
   var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   var code = response.getResponseCode();
@@ -1462,11 +1525,25 @@ function verifyGoogleIdToken_(idToken) {
     throw new Error('Google ID token audience mismatch.');
   }
 
-  return {
+  var result = {
     email: String(payload.email).toLowerCase(),
     name: String(payload.name || ''),
     picture: String(payload.picture || ''),
   };
+
+  if (tokenKey) {
+    try {
+      var expSec = Number(payload.exp || 0);
+      var ttl = Math.min(300, Math.max(30, expSec - Math.floor(Date.now() / 1000)));
+      cache.put(
+        tokenKey,
+        JSON.stringify({ email: result.email, name: result.name, picture: result.picture, exp: expSec }),
+        ttl
+      );
+    } catch (e) {}
+  }
+
+  return result;
 }
 
 function requireAdmin_(ss, idToken) {
@@ -1530,7 +1607,24 @@ function getSpreadsheet_() {
   throw new Error('No spreadsheet found. Bind this script to a Google Sheet or set SPREADSHEET_ID in Script Properties.');
 }
 
-function ensureDatabaseReady_(ss) {
+function invalidatePublicCache_(eventId) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var keys = ['public_events_v1'];
+    if (eventId) {
+      keys.push('event_' + String(eventId).slice(0, 120));
+    }
+    cache.removeAll(keys);
+  } catch (e) {}
+}
+
+function ensureDatabaseReady_(ss, force) {
+  var cache = CacheService.getScriptCache();
+  var schemaCacheKey = 'db_schema_ready_v5';
+  if (!force && cache.get(schemaCacheKey) === '1') {
+    return;
+  }
+
   var tabNames = [SHEET_NAMES.ADMINS, SHEET_NAMES.EVENTS, SHEET_NAMES.RSVPS, SHEET_NAMES.SPEAKERS];
   for (var i = 0; i < tabNames.length; i++) {
     var name = tabNames[i];
@@ -1556,6 +1650,10 @@ function ensureDatabaseReady_(ss) {
       }
     }
   }
+
+  try {
+    cache.put(schemaCacheKey, '1', 21600);
+  } catch (e) {}
 }
 
 function indexMap_(headers) {

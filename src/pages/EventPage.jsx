@@ -35,7 +35,24 @@ export default function EventPage() {
   const [confirmation, setConfirmation] = useState(null);
 
   const fetchEvent = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = `rsvp_event_${eventId}`;
+    let hasCached = false;
+    try {
+      const cachedRaw = sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached?.event) {
+          setEvent(cached.event);
+          setCounts(cached.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
+          setAttendeesPreview(cached.attendeesPreview || []);
+          setAuthTab(cached.event?.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
+          setLoading(false);
+          hasCached = true;
+        }
+      }
+    } catch {}
+
+    if (!hasCached) setLoading(true);
     setLoadError('');
     try {
       const res = await getEvent(eventId);
@@ -47,8 +64,20 @@ export default function EventPage() {
       } else {
         setAuthTab('GOOGLE');
       }
+      try {
+        sessionStorage.setItem(
+          cacheKey,
+          JSON.stringify({
+            event: res.event,
+            counts: res.counts,
+            attendeesPreview: res.attendeesPreview,
+          })
+        );
+      } catch {}
     } catch (err) {
-      setLoadError(err.message || 'Acara gagal dimuatkan.');
+      if (!hasCached) {
+        setLoadError(err.message || 'Acara gagal dimuatkan.');
+      }
     } finally {
       setLoading(false);
     }
@@ -109,6 +138,10 @@ export default function EventPage() {
       if (res.attendeesPreview) {
         setAttendeesPreview(res.attendeesPreview);
       }
+      try {
+        sessionStorage.removeItem(`rsvp_event_${event.event_id}`);
+        sessionStorage.removeItem('rsvp_public_events_v1');
+      } catch {}
       setConfirmation({
         rsvp: res.rsvp,
         updated: res.updated,

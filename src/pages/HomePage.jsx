@@ -4,10 +4,19 @@ import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { formatEventSchedule, slugifyEventId } from '../lib/calendar';
 
+const PUBLIC_EVENTS_CACHE_KEY = 'rsvp_public_events_v1';
+
 export default function HomePage() {
   const [eventSlug, setEventSlug] = useState('');
-  const [events, setEvents] = useState([]);
-  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [events, setEvents] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem(PUBLIC_EVENTS_CACHE_KEY);
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [loadingEvents, setLoadingEvents] = useState(() => events.length === 0);
   const [fetchError, setFetchError] = useState('');
   const [backendOutdated, setBackendOutdated] = useState(false);
   const navigate = useNavigate();
@@ -15,13 +24,16 @@ export default function HomePage() {
   useEffect(() => {
     if (!hasApiConfig()) return;
     let active = true;
-    setLoadingEvents(true);
+    if (events.length === 0) setLoadingEvents(true);
     listPublicEvents()
       .then((res) => {
-        if (active) {
-          setEvents(res.events || []);
-          setBackendOutdated(false);
-        }
+        if (!active) return;
+        const list = res.events || [];
+        setEvents(list);
+        setBackendOutdated(false);
+        try {
+          sessionStorage.setItem(PUBLIC_EVENTS_CACHE_KEY, JSON.stringify(list));
+        } catch {}
       })
       .catch((err) => {
         if (!active) return;
@@ -29,7 +41,7 @@ export default function HomePage() {
         if (msg.includes('Unknown GET action')) {
           setBackendOutdated(true);
           setFetchError('');
-        } else {
+        } else if (events.length === 0) {
           setFetchError(msg);
         }
       })
