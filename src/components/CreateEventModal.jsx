@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { X, Loader2, Image as ImageIcon, MessageSquare } from 'lucide-react';
 import { slugifyEventId } from '../lib/calendar';
 
 export default function CreateEventModal({ onClose, onCreate }) {
@@ -45,212 +44,201 @@ export default function CreateEventModal({ onClose, onCreate }) {
       });
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to create event');
+      setError(err.message || 'Gagal mencipta acara.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden my-8">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h3 className="font-display font-bold text-lg text-slate-900">Create New Event</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Event Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={eventName}
-              onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="e.g. Tech Summit 2026"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
-            />
+    <div className="modal d-block modal-backdrop-react" tabIndex="-1" role="dialog" aria-modal="true">
+      <div className="modal-dialog modal-lg modal-dialog-scrollable my-4">
+        <div className="modal-content">
+          <div className="modal-header">
+            <h5 className="modal-title fw-bold">
+              <i className="bi bi-calendar-plus me-2 text-primary"></i>
+              Cipta Acara Baharu
+            </h5>
+            <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose}></button>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Event Slug / ID <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={eventId}
-              onChange={(e) => {
-                setSlugEdited(true);
-                setEventId(slugifyEventId(e.target.value));
-              }}
-              placeholder="tech-summit-2026"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm font-mono"
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              Public link will use <code className="text-slate-700">#/event/{eventId || 'your-slug'}</code>
-            </p>
-          </div>
+          <form onSubmit={handleSubmit}>
+            <div className="modal-body">
+              {error && <div className="alert alert-danger small">{error}</div>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Date</label>
-              <input
-                type="date"
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Time</label>
-              <input
-                type="time"
-                value={eventTime}
-                onChange={(e) => setEventTime(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Location / Link</label>
-            <input
-              type="text"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Auditorium Yayasan Pahang or Google Meet URL"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Banner Image URL <span className="text-xs text-slate-400">(16:9 ratio, link only)</span>
-            </label>
-            <div className="relative">
-              <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
-              <input
-                type="url"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://example.com/poster-16x9.jpg"
-                className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-            {imageUrl.trim() && (
-              <div className="mt-2 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video">
-                <img
-                  src={imageUrl.trim()}
-                  alt="16:9 Banner Preview"
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  Nama Acara <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  className="form-control"
+                  value={eventName}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  placeholder="cth: Tech Summit 2026"
                 />
               </div>
-            )}
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Event agenda, dress code, or special instructions..."
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-            />
-          </div>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  Event Slug / ID <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  className="form-control font-monospace"
+                  value={eventId}
+                  onChange={(e) => {
+                    setSlugEdited(true);
+                    setEventId(slugifyEventId(e.target.value));
+                  }}
+                  placeholder="tech-summit-2026"
+                />
+                <div className="form-text">
+                  Pautan awam: <code>#/event/{eventId || 'slug-anda'}</code>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Auth Mode</label>
-              <select
-                value={authMode}
-                onChange={(e) => setAuthMode(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              >
-                <option value="BOTH">BOTH (SSO + Email)</option>
-                <option value="SSO_ONLY">SSO_ONLY</option>
-                <option value="EMAIL_ONLY">EMAIL_ONLY</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Max Capacity <span className="text-xs text-slate-400">(0=unlim.)</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={maxCapacity}
-                onChange={(e) => setMaxCapacity(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              >
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="CLOSED">CLOSED</option>
-              </select>
-            </div>
-          </div>
+              <div className="row g-3 mb-3">
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Tarikh</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Masa</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={eventTime}
+                    onChange={(e) => setEventTime(e.target.value)}
+                  />
+                </div>
+              </div>
 
-          <label className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={autoReplyWa}
-              onChange={(e) => setAutoReplyWa(e.target.checked)}
-              className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
-            />
-            <div className="text-xs sm:text-sm">
-              <span className="font-semibold text-emerald-900 inline-flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4 text-emerald-600" />
-                Auto-Reply WhatsApp (Wasapla.org)
-              </span>
-              <p className="text-xs text-emerald-700 mt-0.5">
-                Hantar pengesahan WhatsApp secara automatik ke nombor peserta sejurus RSVP berjaya.
-              </p>
-            </div>
-          </label>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Lokasi / Pautan</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="cth: Auditorium Yayasan Pahang atau URL Google Meet"
+                />
+              </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm"
-            >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              Create Event
-            </button>
-          </div>
-        </form>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  URL Gambar Banner <span className="text-body-secondary fw-normal">(nisbah 16:9)</span>
+                </label>
+                <input
+                  type="url"
+                  className="form-control"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://example.com/poster-16x9.jpg"
+                />
+                {imageUrl.trim() && (
+                  <div className="mt-2 border rounded overflow-hidden bg-body-tertiary">
+                    <img
+                      src={imageUrl.trim()}
+                      alt="Pratonton Banner 16:9"
+                      className="event-banner-16x9"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Penerangan</label>
+                <textarea
+                  rows={3}
+                  className="form-control"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Agenda acara, kod pakaian, atau arahan khas..."
+                />
+              </div>
+
+              <div className="row g-3 mb-3">
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">Mod Pengesahan</label>
+                  <select
+                    className="form-select"
+                    value={authMode}
+                    onChange={(e) => setAuthMode(e.target.value)}
+                  >
+                    <option value="BOTH">BOTH (SSO + Emel)</option>
+                    <option value="SSO_ONLY">SSO_ONLY</option>
+                    <option value="EMAIL_ONLY">EMAIL_ONLY</option>
+                  </select>
+                </div>
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">
+                    Kapasiti Maks <span className="text-body-secondary fw-normal">(0=tiada had)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="form-control"
+                    value={maxCapacity}
+                    onChange={(e) => setMaxCapacity(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">Status</label>
+                  <select
+                    className="form-select"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="CLOSED">CLOSED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-check p-3 bg-success-subtle border border-success-subtle rounded">
+                <input
+                  id="autoReplyWaCheck"
+                  type="checkbox"
+                  className="form-check-input ms-0 me-2"
+                  checked={autoReplyWa}
+                  onChange={(e) => setAutoReplyWa(e.target.checked)}
+                />
+                <label className="form-check-label small" htmlFor="autoReplyWaCheck">
+                  <strong className="d-block text-success-emphasis">
+                    <i className="bi bi-whatsapp me-1"></i>
+                    Auto-Reply WhatsApp (Wasapla.org)
+                  </strong>
+                  <span className="text-body-secondary">
+                    Hantar pengesahan WhatsApp secara automatik ke nombor peserta sejurus RSVP berjaya.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                Batal
+              </button>
+              <button type="submit" disabled={submitting} className="btn btn-primary">
+                {submitting && (
+                  <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                )}
+                Cipta Acara
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );

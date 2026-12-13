@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import EventPage from './pages/EventPage';
@@ -24,24 +24,42 @@ function QueryParamRedirect() {
   return null;
 }
 
+function AppLayout() {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
+  if (isAdminRoute) {
+    return (
+      <Routes>
+        <Route path="/admin" element={<AdminPage />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <div className="min-vh-100 d-flex flex-column bg-body-tertiary">
+      <Navbar />
+      <main className="flex-grow-1">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/event/:eventId" element={<EventPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      <footer className="border-top bg-white py-3 text-center small text-body-secondary">
+        <div className="container">
+          Sistem RSVP Pelbagai Acara &bull; Powered by Google Sheets &amp; Apps Script
+        </div>
+      </footer>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <HashRouter>
       <QueryParamRedirect />
-      <div className="min-h-screen flex flex-col">
-        <Navbar />
-        <main className="flex-1">
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/event/:eventId" element={<EventPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-        <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
-          Multi-Event RSVP SaaS • Serverless Architecture (GitHub Pages + Google Apps Script + Google Sheets)
-        </footer>
-      </div>
+      <AppLayout />
     </HashRouter>
   );
 }

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { CheckCircle2, Download, Loader2, MessageCircle, Send, X } from 'lucide-react';
 import { exportRsvpsToCsv } from '../lib/calendar';
 import { adminSendWasapla } from '../lib/api';
 
@@ -21,9 +20,7 @@ export default function AttendeeListModal({
   const [sending, setSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState('');
 
-  const filtered =
-    filter === 'ALL' ? rsvps : rsvps.filter((r) => r.rsvp_status === filter);
-
+  const filtered = filter === 'ALL' ? rsvps : rsvps.filter((r) => r.rsvp_status === filter);
   const allFilteredIds = filtered.map((r) => r.rsvp_id);
   const allChecked =
     allFilteredIds.length > 0 && allFilteredIds.every((id) => selectedIds.includes(id));
@@ -90,210 +87,188 @@ export default function AttendeeListModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <div>
-            <h3 className="font-display font-bold text-lg text-slate-900">
-              Attendees — {event.event_name}
-            </h3>
-            <p className="text-xs text-slate-500 font-mono">{event.event_id}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={loading || rsvps.length === 0}
-              onClick={() => exportRsvpsToCsv(event.event_id, filtered)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Filter Bar */}
-        <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
-          {['ALL', 'GOING', 'MAYBE', 'NOT_GOING'].map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                filter === tab
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {tab.replace('_', ' ')}
-            </button>
-          ))}
-          <span className="ml-auto text-xs text-slate-500">
-            Showing {filtered.length} of {rsvps.length} responses
-          </span>
-        </div>
-
-        {/* WhatsApp Selected Action Panel */}
-        {selectedIds.length > 0 && (
-          <div className="px-6 py-4 bg-emerald-50 border-b border-emerald-200 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-                <MessageCircle className="w-4 h-4 text-emerald-600" />
-                <span>{selectedIds.length} peserta dipilih sebagai Terpilih</span>
-              </div>
+    <div className="modal d-block modal-backdrop-react" tabIndex="-1" role="dialog" aria-modal="true">
+      <div className="modal-dialog modal-xl modal-dialog-scrollable my-4">
+        <div className="modal-content">
+          <div className="modal-header">
+            <div>
+              <h5 className="modal-title fw-bold mb-0">Peserta — {event.event_name}</h5>
+              <small className="font-monospace text-body-secondary">#{event.event_id}</small>
+            </div>
+            <div className="d-flex align-items-center gap-2 ms-auto">
               <button
                 type="button"
-                disabled={sending}
-                onClick={() => handleSendWhatsApp(selectedIds)}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm"
+                disabled={loading || rsvps.length === 0}
+                onClick={() => exportRsvpsToCsv(event.event_id, filtered)}
+                className="btn btn-outline-secondary btn-sm"
               >
-                {sending ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-3.5 h-3.5" />
-                )}
-                Hantar WhatsApp Terpilih ({selectedIds.length})
+                <i className="bi bi-download me-1"></i>
+                Eksport CSV
               </button>
+              <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose}></button>
             </div>
-            <div>
+          </div>
+
+          <div className="bg-body-tertiary border-bottom px-3 py-2 d-flex flex-wrap align-items-center gap-2">
+            {['ALL', 'GOING', 'MAYBE', 'NOT_GOING'].map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`btn btn-sm ${filter === tab ? 'btn-dark' : 'btn-outline-secondary'}`}
+              >
+                {tab.replace('_', ' ')}
+              </button>
+            ))}
+            <span className="ms-auto small text-body-secondary">
+              Memaparkan {filtered.length} daripada {rsvps.length} respons
+            </span>
+          </div>
+
+          {selectedIds.length > 0 && (
+            <div className="bg-success-subtle border-bottom px-3 py-3">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span className="small fw-semibold text-success-emphasis">
+                  <i className="bi bi-whatsapp me-1"></i>
+                  {selectedIds.length} peserta dipilih
+                </span>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => handleSendWhatsApp(selectedIds)}
+                  className="btn btn-success btn-sm"
+                >
+                  {sending ? (
+                    <span className="spinner-border spinner-border-sm me-1"></span>
+                  ) : (
+                    <i className="bi bi-send me-1"></i>
+                  )}
+                  Hantar WhatsApp ({selectedIds.length})
+                </button>
+              </div>
               <textarea
                 rows={2}
+                className="form-control form-control-sm"
                 value={messageTemplate}
                 onChange={(e) => setMessageTemplate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none"
               />
-              <p className="text-[11px] text-emerald-700 mt-1">
+              <div className="form-text text-success-emphasis">
                 Pemboleh ubah: <code>{'{name}'}</code>, <code>{'{event}'}</code>,{' '}
                 <code>{'{date}'}</code>, <code>{'{time}'}</code>, <code>{'{location}'}</code>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {sendFeedback && (
-          <div className="px-6 py-2.5 bg-blue-50 border-b border-blue-200 text-xs font-medium text-blue-800 flex items-center justify-between">
-            <span>{sendFeedback}</span>
-            <button
-              type="button"
-              onClick={() => setSendFeedback('')}
-              className="text-blue-600 hover:underline"
-            >
-              Tutup
-            </button>
-          </div>
-        )}
-
-        {!wasaplaConfigured && !loading && (
-          <div className="px-6 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-800">
-            Nota: Untuk menghantar WhatsApp melalui Wasapla.org, tetapkan{' '}
-            <code>WASAPLA_MATCHING_URL</code>, <code>WASAPLA_API_KEY</code>, dan{' '}
-            <code>WASAPLA_DOMAIN</code> dalam Script Properties Google Apps Script.
-          </div>
-        )}
-
-        <div className="flex-1 overflow-auto p-6">
-          {loading ? (
-            <div className="flex items-center justify-center py-12 text-slate-500 gap-2">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <span className="text-sm">Loading attendees...</span>
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-12 text-sm text-slate-500">
-              No RSVPs found for this filter.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <th className="py-2.5 pr-3">
-                      <input
-                        type="checkbox"
-                        checked={allChecked}
-                        onChange={toggleAll}
-                        aria-label="Select all"
-                        className="rounded border-slate-300"
-                      />
-                    </th>
-                    <th className="py-2.5 pr-4 font-semibold">Name</th>
-                    <th className="py-2.5 pr-4 font-semibold">Phone</th>
-                    <th className="py-2.5 pr-4 font-semibold">Email</th>
-                    <th className="py-2.5 pr-4 font-semibold">Status</th>
-                    <th className="py-2.5 pr-4 font-semibold">Notes</th>
-                    <th className="py-2.5 font-semibold">WhatsApp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((r) => {
-                    const checked = selectedIds.includes(r.rsvp_id);
-                    return (
-                      <tr key={r.rsvp_id} className="hover:bg-slate-50/70">
-                        <td className="py-3 pr-3">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleOne(r.rsvp_id)}
-                            aria-label={`Select ${r.attendee_name}`}
-                            className="rounded border-slate-300"
-                          />
-                        </td>
-                        <td className="py-3 pr-4 font-medium text-slate-900">{r.attendee_name}</td>
-                        <td className="py-3 pr-4 font-mono text-xs text-slate-700">
-                          {r.attendee_phone || '—'}
-                        </td>
-                        <td className="py-3 pr-4 text-slate-600 text-xs">{r.attendee_email}</td>
-                        <td className="py-3 pr-4">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                              r.rsvp_status === 'GOING'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : r.rsvp_status === 'MAYBE'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {r.rsvp_status}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-4 text-slate-500 max-w-[180px] truncate text-xs" title={r.notes}>
-                          {r.notes || '—'}
-                        </td>
-                        <td className="py-3">
-                          <div className="flex items-center gap-2">
-                            {r.wa_sent_at ? (
-                              <span
-                                title={`Sent at ${r.wa_sent_at}`}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full"
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                Sent
-                              </span>
-                            ) : null}
-                            <button
-                              type="button"
-                              disabled={sending || !r.attendee_phone}
-                              onClick={() => handleSendWhatsApp([r.rsvp_id])}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 disabled:opacity-40 text-emerald-700 text-[11px] font-semibold"
-                            >
-                              <Send className="w-3 h-3" />
-                              {r.wa_sent_at ? 'Resend' : 'Hantar WA'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              </div>
             </div>
           )}
+
+          {sendFeedback && (
+            <div className="alert alert-info alert-dismissible m-3 mb-0 py-2 small" role="alert">
+              {sendFeedback}
+              <button
+                type="button"
+                className="btn-close btn-sm"
+                onClick={() => setSendFeedback('')}
+                aria-label="Tutup"
+              ></button>
+            </div>
+          )}
+
+          {!wasaplaConfigured && !loading && (
+            <div className="alert alert-warning m-3 mb-0 py-2 small">
+              Nota: Untuk menghantar WhatsApp melalui Wasapla.org, tetapkan{' '}
+              <code>WASAPLA_MATCHING_URL</code>, <code>WASAPLA_API_KEY</code>, dan{' '}
+              <code>WASAPLA_DOMAIN</code> dalam Script Properties Google Apps Script.
+            </div>
+          )}
+
+          <div className="modal-body p-0">
+            {loading ? (
+              <div className="text-center py-5 text-body-secondary">
+                <div className="spinner-border spinner-border-sm me-2"></div>
+                Memuatkan senarai peserta...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="text-center py-5 small text-body-secondary">
+                Tiada rekod RSVP untuk penapis ini.
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-hover table-striped align-middle mb-0 small">
+                  <thead className="table-light">
+                    <tr>
+                      <th className="ps-3">
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          checked={allChecked}
+                          onChange={toggleAll}
+                          aria-label="Pilih semua"
+                        />
+                      </th>
+                      <th>Nama</th>
+                      <th>Telefon</th>
+                      <th>Emel</th>
+                      <th>Status</th>
+                      <th>Nota</th>
+                      <th className="pe-3">WhatsApp</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => {
+                      const checked = selectedIds.includes(r.rsvp_id);
+                      const statusBadge =
+                        r.rsvp_status === 'GOING'
+                          ? 'text-bg-success'
+                          : r.rsvp_status === 'MAYBE'
+                          ? 'text-bg-warning'
+                          : 'text-bg-secondary';
+                      return (
+                        <tr key={r.rsvp_id}>
+                          <td className="ps-3">
+                            <input
+                              type="checkbox"
+                              className="form-check-input"
+                              checked={checked}
+                              onChange={() => toggleOne(r.rsvp_id)}
+                              aria-label={`Pilih ${r.attendee_name}`}
+                            />
+                          </td>
+                          <td className="fw-semibold">{r.attendee_name}</td>
+                          <td className="font-monospace">{r.attendee_phone || '—'}</td>
+                          <td>{r.attendee_email}</td>
+                          <td>
+                            <span className={`badge ${statusBadge}`}>{r.rsvp_status}</span>
+                          </td>
+                          <td className="text-truncate" style={{ maxWidth: 180 }} title={r.notes}>
+                            {r.notes || '—'}
+                          </td>
+                          <td className="pe-3">
+                            <div className="d-flex align-items-center gap-2">
+                              {r.wa_sent_at && (
+                                <span
+                                  className="badge text-bg-success"
+                                  title={`Dihantar pada ${r.wa_sent_at}`}
+                                >
+                                  <i className="bi bi-check2-all me-1"></i>Sent
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                disabled={sending || !r.attendee_phone}
+                                onClick={() => handleSendWhatsApp([r.rsvp_id])}
+                                className="btn btn-outline-success btn-sm py-0 px-2"
+                              >
+                                <i className="bi bi-send me-1"></i>
+                                {r.wa_sent_at ? 'Hantar Semula' : 'Hantar WA'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

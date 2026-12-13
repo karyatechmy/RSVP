@@ -1,28 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle,
-  Check,
-  Copy,
-  ExternalLink,
-  Loader2,
-  LogOut,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Sheet,
-  Users,
-} from 'lucide-react';
-import {
   adminCreateEvent,
+  adminGetDashboard,
   adminGetRsvps,
-  adminListEvents,
   adminUpdateEvent,
 } from '../lib/api';
 import { buildPublicEventUrl } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import CreateEventModal from '../components/CreateEventModal';
 import AttendeeListModal from '../components/AttendeeListModal';
+import AnalyticsCharts from '../components/AnalyticsCharts';
+import AdminManagementPanel from '../components/AdminManagementPanel';
+import UserParticipationPanel from '../components/UserParticipationPanel';
 
 const SESSION_KEY = 'rsvp_admin_token';
 
@@ -30,11 +20,19 @@ export default function AdminPage() {
   const [idToken, setIdToken] = useState(() => sessionStorage.getItem(SESSION_KEY) || '');
   const [adminUser, setAdminUser] = useState(null);
   const [events, setEvents] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [admins, setAdmins] = useState([]);
+  const [users, setUsers] = useState([]);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
   const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'events' | 'users' | 'admins'
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [eventSearch, setEventSearch] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [copiedId, setCopiedId] = useState('');
   const [updatingId, setUpdatingId] = useState('');
@@ -43,19 +41,31 @@ export default function AdminPage() {
   const [rsvps, setRsvps] = useState([]);
   const [loadingRsvps, setLoadingRsvps] = useState(false);
 
+  const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
+
   const loadDashboard = useCallback(async (token) => {
     if (!token) return;
     setLoading(true);
     setError('');
     try {
-      const res = await adminListEvents(token);
+      const res = await adminGetDashboard(token);
       setAdminUser(res.admin);
       setEvents(res.events || []);
+      setAnalytics(res.analytics || null);
+      setAdmins(res.admins || []);
+      setUsers(res.users || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
+      if (res.admin?.role !== 'SUPER_ADMIN') {
+        setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
+      }
     } catch (err) {
-      setError(err.message || 'Authentication failed');
+      setError(err.message || 'Pengesahan gagal.');
       setAdminUser(null);
+      setEvents([]);
+      setAnalytics(null);
+      setAdmins([]);
+      setUsers([]);
       sessionStorage.removeItem(SESSION_KEY);
       setIdToken('');
     } finally {
@@ -79,12 +89,16 @@ export default function AdminPage() {
     setIdToken('');
     setAdminUser(null);
     setEvents([]);
+    setAnalytics(null);
+    setAdmins([]);
+    setUsers([]);
     setError('');
+    setActiveTab('dashboard');
   }
 
   async function handleCreateEvent(eventPayload) {
-    const res = await adminCreateEvent(idToken, eventPayload);
-    setEvents((prev) => [res.event, ...prev]);
+    await adminCreateEvent(idToken, eventPayload);
+    await loadDashboard(idToken);
   }
 
   async function handleUpdateEvent(eventId, updates) {
@@ -95,7 +109,7 @@ export default function AdminPage() {
         prev.map((ev) => (ev.event_id === eventId ? { ...ev, ...updates } : ev))
       );
     } catch (err) {
-      alert(err.message || 'Failed to update event');
+      alert(err.message || 'Gagal mengemas kini acara.');
     } finally {
       setUpdatingId('');
     }
@@ -109,7 +123,7 @@ export default function AdminPage() {
       const res = await adminGetRsvps(idToken, ev.event_id);
       setRsvps(res.rsvps || []);
     } catch (err) {
-      alert(err.message || 'Failed to fetch attendees');
+      alert(err.message || 'Gagal mendapatkan senarai peserta.');
     } finally {
       setLoadingRsvps(false);
     }
@@ -122,260 +136,649 @@ export default function AdminPage() {
     setTimeout(() => setCopiedId(''), 2000);
   }
 
+  function handleToggleSidebar() {
+    if (window.innerWidth < 992) {
+      setSidebarOpen((prev) => !prev);
+    } else {
+      setSidebarCollapsed((prev) => !prev);
+    }
+  }
+
+  function selectNavTab(tab) {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+  }
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter(
+      (ev) =>
+        ev.event_name.toLowerCase().includes(q) ||
+        ev.event_id.toLowerCase().includes(q) ||
+        (ev.location || '').toLowerCase().includes(q) ||
+        (ev.created_by || '').toLowerCase().includes(q)
+    );
+  }, [events, eventSearch]);
+
+  // AdminLTE Login Gate
   if (!idToken || (!adminUser && !loading)) {
     return (
-      <div className="bg-tech-grid py-16 px-4">
-        <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-6">
-          <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-7 h-7 text-blue-600" />
+      <div className="login-page bg-body-secondary min-vh-100">
+        <div className="login-box">
+          <div className="login-logo mb-3">
+            <Link to="/" className="text-decoration-none">
+              <b>RSVP</b> AdminLTE
+            </Link>
           </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-bold text-slate-900">Admin Portal</h1>
-            <p className="text-sm text-slate-600">
-              Sign in with a Google account listed in your Google Sheet{' '}
-              <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">Admins</code>{' '}
-              whitelist.
-            </p>
-          </div>
-
-          {error && (
-            <div className="flex items-start gap-2 text-left p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{error}</span>
+          <div className="card card-outline card-primary shadow-sm">
+            <div className="card-header text-center">
+              <h1 className="h5 mb-0 fw-bold">Log Masuk Portal Admin</h1>
             </div>
-          )}
+            <div className="card-body login-card-body">
+              <p className="login-box-msg small text-body-secondary">
+                Log masuk menggunakan akaun Google yang didaftarkan dalam senarai{' '}
+                <code>Admins</code>. Emel yang tidak berdaftar akan ditolak serta-merta.
+              </p>
 
-          <div className="flex justify-center pt-1">
-            <GoogleSignInButton onSuccess={handleGoogleLogin} text="signin_with" />
+              {error && (
+                <div className="alert alert-danger d-flex align-items-start gap-2 small" role="alert">
+                  <i className="bi bi-shield-x mt-1"></i>
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="d-flex justify-content-center my-3">
+                <GoogleSignInButton onSuccess={handleGoogleLogin} text="signin_with" />
+              </div>
+
+              <div className="border-top pt-3 text-center">
+                <Link to="/" className="small text-decoration-none">
+                  <i className="bi bi-arrow-left me-1"></i>
+                  Kembali ke Portal Utama
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  const activeCount = events.filter((e) => e.status === 'ACTIVE').length;
-  const totalGoing = events.reduce((acc, e) => acc + (e.counts?.going || 0), 0);
+  // Initial loading screen before first dashboard payload
+  if (loading && !adminUser) {
+    return (
+      <div className="login-page bg-body-secondary min-vh-100">
+        <div className="text-center">
+          <div className="spinner-border text-primary mb-2" role="status"></div>
+          <p className="small text-body-secondary mb-0">Mengesahkan akses Admin...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const summary = analytics?.summary || {
+    totalEvents: events.length,
+    activeEvents: events.filter((e) => e.status === 'ACTIVE').length,
+    totalGoing: events.reduce((acc, e) => acc + (e.counts?.going || 0), 0),
+    uniqueParticipants: 0,
+    multiEventParticipants: 0,
+    totalRsvps: 0,
+  };
+
+  const tabTitle =
+    activeTab === 'dashboard'
+      ? 'Dashboard & Analitik'
+      : activeTab === 'events'
+      ? 'Pengurusan Acara'
+      : activeTab === 'users'
+      ? 'Peserta & Pelbagai Acara'
+      : 'Pengurusan Admin';
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Event Dashboard
-          </h1>
-          {adminUser && (
-            <p className="text-sm text-slate-500 mt-0.5">
-              Signed in as <span className="font-medium text-slate-700">{adminUser.email}</span>
-            </p>
-          )}
-        </div>
+    <div
+      className={`layout-fixed sidebar-expand-lg sidebar-mini app-loaded bg-body-tertiary ${
+        sidebarCollapsed ? 'sidebar-collapse' : ''
+      } ${sidebarOpen ? 'sidebar-open' : ''}`}
+    >
+      <div className="app-wrapper">
+        {/* AdminLTE Top Header */}
+        <nav className="app-header navbar navbar-expand bg-body">
+          <div className="container-fluid">
+            <ul className="navbar-nav">
+              <li className="nav-item">
+                <button
+                  type="button"
+                  onClick={handleToggleSidebar}
+                  className="nav-link btn btn-link text-body border-0"
+                  aria-label="Togol bar sisi"
+                >
+                  <i className="bi bi-list fs-5"></i>
+                </button>
+              </li>
+              <li className="nav-item d-none d-md-flex align-items-center">
+                <span className="nav-link fw-semibold text-body-secondary">{tabTitle}</span>
+              </li>
+            </ul>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {spreadsheetUrl && (
-            <a
-              href={spreadsheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700"
-            >
-              <Sheet className="w-4 h-4 text-emerald-600" />
-              Google Sheet
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={() => loadDashboard(idToken)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Create Event
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 text-xs sm:text-sm font-medium"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
-        </div>
-      </div>
+            <ul className="navbar-nav ms-auto align-items-center gap-2">
+              <li className="nav-item d-none d-sm-inline-block">
+                <span
+                  className={`badge ${
+                    isSuperAdmin ? 'text-bg-danger' : 'text-bg-primary'
+                  } text-uppercase`}
+                >
+                  {adminUser?.role}
+                </span>
+              </li>
+              <li className="nav-item d-none d-md-inline-block">
+                <span className="small text-body-secondary">{adminUser?.email}</span>
+              </li>
+              <li className="nav-item">
+                <button
+                  type="button"
+                  onClick={() => loadDashboard(idToken)}
+                  disabled={loading}
+                  className="btn btn-outline-secondary btn-sm"
+                  title="Muat semula data"
+                >
+                  <i className={`bi bi-arrow-clockwise ${loading ? 'me-1' : ''}`}></i>
+                  <span className="d-none d-sm-inline ms-1">Muat Semula</span>
+                </button>
+              </li>
+              <li className="nav-item">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="btn btn-primary btn-sm"
+                >
+                  <i className="bi bi-plus-lg"></i>
+                  <span className="d-none d-sm-inline ms-1">Cipta Acara</span>
+                </button>
+              </li>
+              <li className="nav-item">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="btn btn-outline-danger btn-sm"
+                  title="Log Keluar"
+                >
+                  <i className="bi bi-box-arrow-right"></i>
+                  <span className="d-none d-lg-inline ms-1">Keluar</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </nav>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Events</p>
-          <p className="font-display text-3xl font-extrabold text-slate-900 mt-1">{events.length}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Events</p>
-          <p className="font-display text-3xl font-extrabold text-emerald-600 mt-1">{activeCount}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Confirmed Going</p>
-          <p className="font-display text-3xl font-extrabold text-blue-600 mt-1">{totalGoing}</p>
-        </div>
-      </div>
+        {/* AdminLTE Dark Sidebar */}
+        <aside className="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
+          <div className="sidebar-brand">
+            <Link to="/admin" className="brand-link">
+              <i className="bi bi-calendar2-check-fill text-primary fs-4"></i>
+              <span className="brand-text fw-light">
+                <b>RSVP</b> AdminLTE
+              </span>
+            </Link>
+          </div>
 
-      {/* Events List */}
-      {loading && events.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 flex items-center justify-center gap-3 text-slate-500">
-          <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-          <span className="text-sm font-medium">Loading events from Google Sheets...</span>
-        </div>
-      ) : events.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
-          <p className="font-display font-bold text-lg text-slate-900">No events created yet</p>
-          <p className="text-sm text-slate-500">Create your first event to generate a shareable RSVP link.</p>
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold"
-          >
-            <Plus className="w-4 h-4" />
-            Create Event
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {events.map((ev) => (
-            <div
-              key={ev.event_id}
-              className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
-            >
-              <div className="space-y-2 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                      ev.status === 'ACTIVE'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+          <div className="sidebar-wrapper">
+            <nav className="mt-2">
+              <ul className="nav sidebar-menu flex-column" role="menu">
+                <li className="nav-header">NAVIGASI UTAMA</li>
+
+                <li className="nav-item">
+                  <button
+                    type="button"
+                    onClick={() => selectNavTab('dashboard')}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${
+                      activeTab === 'dashboard' ? 'active' : ''
                     }`}
                   >
-                    {ev.status}
-                  </span>
-                  <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                    {ev.event_id}
-                  </span>
-                  {ev.event_date && (
-                    <span className="text-xs text-slate-500">
-                      {ev.event_date} {ev.event_time ? `• ${ev.event_time}` : ''}
-                    </span>
-                  )}
+                    <i className="nav-icon bi bi-speedometer2"></i>
+                    <p>Dashboard &amp; Analitik</p>
+                  </button>
+                </li>
+
+                <li className="nav-item">
+                  <button
+                    type="button"
+                    onClick={() => selectNavTab('events')}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${
+                      activeTab === 'events' ? 'active' : ''
+                    }`}
+                  >
+                    <i className="nav-icon bi bi-calendar-event"></i>
+                    <p>
+                      Senarai Acara
+                      <span className="nav-badge badge text-bg-secondary">{events.length}</span>
+                    </p>
+                  </button>
+                </li>
+
+                {isSuperAdmin && (
+                  <>
+                    <li className="nav-header">KAWALAN SUPER ADMIN</li>
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('users')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${
+                          activeTab === 'users' ? 'active' : ''
+                        }`}
+                      >
+                        <i className="nav-icon bi bi-people"></i>
+                        <p>
+                          Peserta &amp; Acara
+                          <span className="nav-badge badge text-bg-info">{users.length}</span>
+                        </p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('admins')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${
+                          activeTab === 'admins' ? 'active' : ''
+                        }`}
+                      >
+                        <i className="nav-icon bi bi-shield-lock"></i>
+                        <p>
+                          Senarai Admin
+                          <span className="nav-badge badge text-bg-warning">
+                            {admins.filter((a) => a.role === 'ADMIN').length}
+                          </span>
+                        </p>
+                      </button>
+                    </li>
+                  </>
+                )}
+
+                <li className="nav-header">PAUTAN</li>
+                <li className="nav-item">
+                  <Link to="/" className="nav-link">
+                    <i className="nav-icon bi bi-globe"></i>
+                    <p>Portal Awam</p>
+                  </Link>
+                </li>
+                {isSuperAdmin && spreadsheetUrl && (
+                  <li className="nav-item">
+                    <a
+                      href={spreadsheetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="nav-link"
+                    >
+                      <i className="nav-icon bi bi-file-earmark-spreadsheet text-success"></i>
+                      <p>Google Sheet</p>
+                    </a>
+                  </li>
+                )}
+              </ul>
+            </nav>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="app-main">
+          <div className="app-content-header">
+            <div className="container-fluid">
+              <div className="row align-items-center">
+                <div className="col-sm-6">
+                  <h3 className="mb-0 fw-semibold">{tabTitle}</h3>
                 </div>
-
-                <h3 className="font-display text-lg font-bold text-slate-900">{ev.event_name}</h3>
-
-                {ev.location && <p className="text-xs text-slate-500">{ev.location}</p>}
-
-                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium">
-                  <span className="text-emerald-700">
-                    Going: {ev.counts?.going || 0}
-                    {ev.max_capacity > 0 ? ` / ${ev.max_capacity}` : ''}
-                  </span>
-                  <span className="text-amber-700">Maybe: {ev.counts?.maybe || 0}</span>
-                  <span className="text-slate-500">Not Going: {ev.counts?.notGoing || 0}</span>
+                <div className="col-sm-6">
+                  <ol className="breadcrumb float-sm-end mb-0 small">
+                    <li className="breadcrumb-item">
+                      <Link to="/">Portal</Link>
+                    </li>
+                    <li className="breadcrumb-item active" aria-current="page">
+                      {tabTitle}
+                    </li>
+                  </ol>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select
-                  aria-label="Auth Mode"
-                  disabled={updatingId === ev.event_id}
-                  value={ev.auth_mode}
-                  onChange={(e) =>
-                    handleUpdateEvent(ev.event_id, { auth_mode: e.target.value })
-                  }
-                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700"
-                >
-                  <option value="BOTH">BOTH</option>
-                  <option value="SSO_ONLY">SSO_ONLY</option>
-                  <option value="EMAIL_ONLY">EMAIL_ONLY</option>
-                </select>
-
-                <button
-                  type="button"
-                  disabled={updatingId === ev.event_id}
-                  onClick={() =>
-                    handleUpdateEvent(ev.event_id, {
-                      auto_reply_wa: !ev.auto_reply_wa,
-                    })
-                  }
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                    ev.auto_reply_wa
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  Auto WA: {ev.auto_reply_wa ? 'ON' : 'OFF'}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={updatingId === ev.event_id}
-                  onClick={() =>
-                    handleUpdateEvent(ev.event_id, {
-                      status: ev.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE',
-                    })
-                  }
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-                    ev.status === 'ACTIVE'
-                      ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                      : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                  }`}
-                >
-                  {ev.status === 'ACTIVE' ? 'Close' : 'Reopen'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleViewAttendees(ev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  Attendees ({ev.counts?.total || 0})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleCopyLink(ev.event_id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
-                >
-                  {copiedId === ev.event_id ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy Link
-                    </>
-                  )}
-                </button>
-
-                <Link
-                  to={`/event/${ev.event_id}`}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                >
-                  Open
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+
+          <div className="app-content">
+            <div className="container-fluid">
+              {!isSuperAdmin && (
+                <div className="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+                  <i className="bi bi-info-circle-fill"></i>
+                  <span>
+                    Mod <strong>ADMIN</strong>: Anda hanya boleh melihat dan menguruskan acara yang
+                    dicipta oleh <strong>{adminUser?.email}</strong> sahaja.
+                  </span>
+                </div>
+              )}
+
+              {/* TAB 1: DASHBOARD & ANALYTICS */}
+              {activeTab === 'dashboard' && (
+                <div>
+                  <div className="row">
+                    <div className="col-lg-3 col-6">
+                      <div className="small-box text-bg-primary">
+                        <div className="inner">
+                          <h3>{summary.totalEvents}</h3>
+                          <p>Jumlah Acara</p>
+                        </div>
+                        <i className="bi bi-calendar3 small-box-icon"></i>
+                        <button
+                          type="button"
+                          onClick={() => selectNavTab('events')}
+                          className="small-box-footer w-100 border-0 text-white text-decoration-none"
+                        >
+                          Lihat Acara <i className="bi bi-arrow-right-circle ms-1"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="col-lg-3 col-6">
+                      <div className="small-box text-bg-success">
+                        <div className="inner">
+                          <h3>{summary.activeEvents}</h3>
+                          <p>Acara Aktif</p>
+                        </div>
+                        <i className="bi bi-check2-square small-box-icon"></i>
+                        <button
+                          type="button"
+                          onClick={() => selectNavTab('events')}
+                          className="small-box-footer w-100 border-0 text-white text-decoration-none"
+                        >
+                          Urus Status <i className="bi bi-arrow-right-circle ms-1"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="col-lg-3 col-6">
+                      <div className="small-box text-bg-info">
+                        <div className="inner">
+                          <h3>{summary.totalGoing}</h3>
+                          <p>Jumlah Disahkan Hadir</p>
+                        </div>
+                        <i className="bi bi-person-check-fill small-box-icon"></i>
+                        <button
+                          type="button"
+                          onClick={() => selectNavTab('events')}
+                          className="small-box-footer w-100 border-0 text-dark text-decoration-none"
+                        >
+                          Semak RSVP ({summary.totalRsvps}){' '}
+                          <i className="bi bi-arrow-right-circle ms-1"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="col-lg-3 col-6">
+                      <div className="small-box text-bg-warning">
+                        <div className="inner">
+                          <h3>{summary.uniqueParticipants}</h3>
+                          <p>
+                            Peserta Unik ({summary.multiEventParticipants} pelbagai acara)
+                          </p>
+                        </div>
+                        <i className="bi bi-people-fill small-box-icon"></i>
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => selectNavTab('users')}
+                            className="small-box-footer w-100 border-0 text-dark text-decoration-none"
+                          >
+                            Direktori Peserta <i className="bi bi-arrow-right-circle ms-1"></i>
+                          </button>
+                        ) : (
+                          <span className="small-box-footer text-dark">
+                            Purata {summary.avgEventsPerUser || 0} acara/peserta
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <AnalyticsCharts analytics={analytics} />
+                </div>
+              )}
+
+              {/* TAB 2: EVENTS LIST */}
+              {activeTab === 'events' && (
+                <div className="card card-primary card-outline">
+                  <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <h3 className="card-title mb-0">
+                      <i className="bi bi-table me-2"></i>
+                      Senarai Acara ({filteredEvents.length})
+                    </h3>
+                    <div className="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                      <input
+                        type="search"
+                        className="form-control form-control-sm"
+                        style={{ width: 220 }}
+                        value={eventSearch}
+                        onChange={(e) => setEventSearch(e.target.value)}
+                        placeholder="Cari acara, lokasi atau ID..."
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateModal(true)}
+                        className="btn btn-primary btn-sm"
+                      >
+                        <i className="bi bi-plus-lg me-1"></i>
+                        Acara Baharu
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="card-body p-0">
+                    {loading && events.length === 0 ? (
+                      <div className="text-center py-5 text-body-secondary">
+                        <div className="spinner-border spinner-border-sm text-primary me-2"></div>
+                        Memuatkan senarai acara...
+                      </div>
+                    ) : filteredEvents.length === 0 ? (
+                      <div className="text-center py-5">
+                        <p className="fw-semibold mb-1">Tiada acara ditemui</p>
+                        <p className="small text-body-secondary mb-3">
+                          Cipta acara pertama anda untuk menjana pautan RSVP.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateModal(true)}
+                          className="btn btn-primary btn-sm"
+                        >
+                          <i className="bi bi-plus-lg me-1"></i>
+                          Cipta Acara
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="table-responsive">
+                        <table className="table table-hover table-striped align-middle mb-0 small">
+                          <thead className="table-light">
+                            <tr>
+                              <th className="ps-3">Acara</th>
+                              <th>Tarikh &amp; Lokasi</th>
+                              {isSuperAdmin && <th>Dicipta Oleh</th>}
+                              <th className="text-center">Statistik RSVP</th>
+                              <th>Mod Pengesahan</th>
+                              <th>Auto WA</th>
+                              <th className="text-end pe-3">Tindakan</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredEvents.map((ev) => (
+                              <tr key={ev.event_id}>
+                                <td className="ps-3">
+                                  <div className="d-flex align-items-center gap-2 mb-1">
+                                    <span
+                                      className={`badge ${
+                                        ev.status === 'ACTIVE'
+                                          ? 'text-bg-success'
+                                          : 'text-bg-secondary'
+                                      }`}
+                                    >
+                                      {ev.status}
+                                    </span>
+                                    <code className="text-body-secondary">{ev.event_id}</code>
+                                  </div>
+                                  <div className="fw-bold">{ev.event_name}</div>
+                                </td>
+
+                                <td>
+                                  <div>
+                                    {ev.event_date || '—'}
+                                    {ev.event_time ? ` • ${ev.event_time}` : ''}
+                                  </div>
+                                  <div
+                                    className="text-body-secondary text-truncate"
+                                    style={{ maxWidth: 200 }}
+                                  >
+                                    {ev.location || '—'}
+                                  </div>
+                                </td>
+
+                                {isSuperAdmin && (
+                                  <td className="text-body-secondary">
+                                    {ev.created_by || '—'}
+                                  </td>
+                                )}
+
+                                <td className="text-center">
+                                  <span className="badge text-bg-success me-1">
+                                    Hadir: {ev.counts?.going || 0}
+                                    {ev.max_capacity > 0 ? `/${ev.max_capacity}` : ''}
+                                  </span>
+                                  <span className="badge text-bg-warning me-1">
+                                    Mungkin: {ev.counts?.maybe || 0}
+                                  </span>
+                                  <span className="badge text-bg-secondary">
+                                    Tidak: {ev.counts?.notGoing || 0}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  <select
+                                    aria-label="Mod Pengesahan"
+                                    disabled={updatingId === ev.event_id}
+                                    value={ev.auth_mode}
+                                    onChange={(e) =>
+                                      handleUpdateEvent(ev.event_id, { auth_mode: e.target.value })
+                                    }
+                                    className="form-select form-select-sm"
+                                    style={{ minWidth: 120 }}
+                                  >
+                                    <option value="BOTH">BOTH</option>
+                                    <option value="SSO_ONLY">SSO_ONLY</option>
+                                    <option value="EMAIL_ONLY">EMAIL_ONLY</option>
+                                  </select>
+                                </td>
+
+                                <td>
+                                  <button
+                                    type="button"
+                                    disabled={updatingId === ev.event_id}
+                                    onClick={() =>
+                                      handleUpdateEvent(ev.event_id, {
+                                        auto_reply_wa: !ev.auto_reply_wa,
+                                      })
+                                    }
+                                    className={`btn btn-sm py-0 px-2 ${
+                                      ev.auto_reply_wa ? 'btn-success' : 'btn-outline-secondary'
+                                    }`}
+                                  >
+                                    {ev.auto_reply_wa ? 'ON' : 'OFF'}
+                                  </button>
+                                </td>
+
+                                <td className="text-end pe-3">
+                                  <div className="d-inline-flex flex-wrap justify-content-end gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={updatingId === ev.event_id}
+                                      onClick={() =>
+                                        handleUpdateEvent(ev.event_id, {
+                                          status: ev.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE',
+                                        })
+                                      }
+                                      className={`btn btn-sm py-0 px-2 ${
+                                        ev.status === 'ACTIVE'
+                                          ? 'btn-outline-warning'
+                                          : 'btn-outline-success'
+                                      }`}
+                                    >
+                                      {ev.status === 'ACTIVE' ? 'Tutup' : 'Buka'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleViewAttendees(ev)}
+                                      className="btn btn-outline-primary btn-sm py-0 px-2"
+                                    >
+                                      <i className="bi bi-people me-1"></i>
+                                      Peserta ({ev.counts?.total || 0})
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyLink(ev.event_id)}
+                                      className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                      title="Salin Pautan RSVP"
+                                    >
+                                      <i
+                                        className={`bi ${
+                                          copiedId === ev.event_id ? 'bi-check-lg text-success' : 'bi-clipboard'
+                                        }`}
+                                      ></i>
+                                    </button>
+                                    <Link
+                                      to={`/event/${ev.event_id}`}
+                                      className="btn btn-dark btn-sm py-0 px-2"
+                                      title="Buka Halaman Acara"
+                                    >
+                                      <i className="bi bi-box-arrow-up-right"></i>
+                                    </Link>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: SUPER_ADMIN USER MULTI-EVENT PARTICIPATION */}
+              {activeTab === 'users' && isSuperAdmin && (
+                <UserParticipationPanel users={users} analytics={analytics} />
+              )}
+
+              {/* TAB 4: SUPER_ADMIN ADMIN MANAGEMENT */}
+              {activeTab === 'admins' && isSuperAdmin && (
+                <AdminManagementPanel
+                  idToken={idToken}
+                  admins={admins}
+                  currentAdminEmail={adminUser?.email}
+                  onAdminsUpdated={(updatedAdmins) => setAdmins(updatedAdmins)}
+                />
+              )}
+            </div>
+          </div>
+        </main>
+
+        {/* AdminLTE Footer */}
+        <footer className="app-footer small">
+          <div className="float-end d-none d-sm-inline text-body-secondary">
+            Bootstrap 5.3 &bull; AdminLTE 4
+          </div>
+          <strong>Sistem RSVP Pelbagai Acara</strong> &bull; Peranan:{' '}
+          <span className="fw-semibold">{adminUser?.role}</span>
+        </footer>
+
+        {/* Mobile sidebar backdrop */}
+        <div
+          className="sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        ></div>
+      </div>
 
       {showCreateModal && (
         <CreateEventModal

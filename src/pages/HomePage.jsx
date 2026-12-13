@@ -1,12 +1,34 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarCheck2, Database, Lock, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { slugifyEventId } from '../lib/calendar';
 
 export default function HomePage() {
   const [eventSlug, setEventSlug] = useState('');
+  const [events, setEvents] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [fetchError, setFetchError] = useState('');
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!hasApiConfig()) return;
+    let active = true;
+    setLoadingEvents(true);
+    listPublicEvents()
+      .then((res) => {
+        if (active) setEvents(res.events || []);
+      })
+      .catch((err) => {
+        if (active) setFetchError(err.message || 'Gagal memuatkan senarai acara.');
+      })
+      .finally(() => {
+        if (active) setLoadingEvents(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function handleLookup(e) {
     e.preventDefault();
@@ -17,107 +39,129 @@ export default function HomePage() {
   }
 
   return (
-    <div className="bg-tech-grid">
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
-        <div className="text-center max-w-3xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            Zero-Cost Serverless Multi-Event RSVP
-          </div>
-
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900">
-            Manage Events &amp; RSVPs{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-500">
-              Without a Server
-            </span>
-          </h1>
-
-          <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-            Create multiple events, choose Google SSO or Email-only guest RSVPs, and sync every
-            response directly to Google Sheets via a secure Google Apps Script API.
+    <div className="container py-5">
+      <div className="row justify-content-center mb-4">
+        <div className="col-lg-8 text-center">
+          <h1 className="fw-bold mb-2">Portal Pendaftaran Acara (RSVP)</h1>
+          <p className="text-body-secondary mb-4">
+            Masukkan ID acara atau pilih daripada senarai acara aktif di bawah untuk mengesahkan kehadiran anda.
           </p>
 
           {(!hasApiConfig() || !hasGoogleConfig()) && (
-            <div className="max-w-xl mx-auto bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left text-xs sm:text-sm text-amber-800 space-y-1">
-              <p className="font-semibold">Backend / Auth Secret Not Configured</p>
-              <p>
-                Missing GitHub Repository Secret{!hasApiConfig() && !hasGoogleConfig() ? 's' : ''}:{' '}
-                {!hasApiConfig() && (
-                  <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">VITE_API_BASE_URL</code>
-                )}
-                {!hasApiConfig() && !hasGoogleConfig() && ' and '}
-                {!hasGoogleConfig() && (
-                  <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">VITE_GOOGLE_CLIENT_ID</code>
-                )}
-                .
-              </p>
-              {!hasApiConfig() && (
-                <p className="text-xs text-amber-700">
-                  Deploy <code className="font-mono">backend/Code.gs</code> as a Google Apps Script Web App and save its URL as <code className="font-mono">VITE_API_BASE_URL</code> in GitHub Actions Secrets, then re-run the deploy workflow.
-                </p>
-              )}
+            <div className="alert alert-warning text-start small mb-4">
+              <div className="fw-semibold mb-1">
+                <i className="bi bi-exclamation-triangle me-1"></i>
+                Konfigurasi Persekitaran Belum Lengkap
+              </div>
+              <div>
+                Secret yang tiada:{' '}
+                {!hasApiConfig() && <code className="me-1">VITE_API_BASE_URL</code>}
+                {!hasGoogleConfig() && <code>VITE_GOOGLE_CLIENT_ID</code>}
+              </div>
             </div>
           )}
 
-          {/* Quick Event Lookup */}
-          <form
-            onSubmit={handleLookup}
-            className="max-w-md mx-auto flex flex-col sm:flex-row gap-2.5 pt-2"
-          >
-            <input
-              type="text"
-              value={eventSlug}
-              onChange={(e) => setEventSlug(e.target.value)}
-              placeholder="Enter event ID (e.g. tech-summit-2026)"
-              className="flex-1 px-4 py-3 rounded-xl border border-slate-300 bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
-            />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors"
-            >
-              Open Event
-              <ArrowRight className="w-4 h-4" />
-            </button>
+          <form onSubmit={handleLookup} className="row g-2 justify-content-center">
+            <div className="col-sm-8 col-md-7">
+              <div className="input-group">
+                <span className="input-group-text">
+                  <i className="bi bi-hash"></i>
+                </span>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={eventSlug}
+                  onChange={(e) => setEventSlug(e.target.value)}
+                  placeholder="Masukkan ID acara (cth: tech-summit-2026)"
+                />
+              </div>
+            </div>
+            <div className="col-sm-auto">
+              <button type="submit" className="btn btn-primary w-100">
+                Buka Acara
+                <i className="bi bi-arrow-right ms-1"></i>
+              </button>
+            </div>
           </form>
         </div>
+      </div>
 
-        {/* Architecture Highlights */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-16">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h3 className="font-display font-bold text-slate-900">Flexible Auth Modes</h3>
-            <p className="text-sm text-slate-600">
-              Configure each event as <code className="text-xs font-mono bg-slate-100 px-1 rounded">SSO_ONLY</code>,{' '}
-              <code className="text-xs font-mono bg-slate-100 px-1 rounded">EMAIL_ONLY</code>, or{' '}
-              <code className="text-xs font-mono bg-slate-100 px-1 rounded">BOTH</code>.
-            </p>
-          </div>
+      <hr className="my-4" />
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Database className="w-5 h-5" />
-            </div>
-            <h3 className="font-display font-bold text-slate-900">Google Sheets Database</h3>
-            <p className="text-sm text-slate-600">
-              Auto-initialized <code className="text-xs font-mono bg-slate-100 px-1 rounded">Admins</code>,{' '}
-              <code className="text-xs font-mono bg-slate-100 px-1 rounded">Events</code>, and{' '}
-              <code className="text-xs font-mono bg-slate-100 px-1 rounded">RSVPs</code> tabs with duplicate-safe upserts.
-            </p>
-          </div>
+      <div className="d-flex align-items-center justify-content-between mb-3">
+        <h2 className="h5 fw-bold mb-0">
+          <i className="bi bi-calendar-event me-2 text-primary"></i>
+          Acara Dibuka untuk RSVP
+        </h2>
+        <span className="badge text-bg-secondary">{events.length} Acara</span>
+      </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-2.5">
-            <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center">
-              <CalendarCheck2 className="w-5 h-5" />
-            </div>
-            <h3 className="font-display font-bold text-slate-900">Zero-Secret Deployment</h3>
-            <p className="text-sm text-slate-600">
-              Static React SPA on GitHub Pages with secrets injected at build time via GitHub Actions.
-            </p>
+      {loadingEvents ? (
+        <div className="text-center py-5 text-body-secondary">
+          <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+          Memuatkan senarai acara...
+        </div>
+      ) : fetchError ? (
+        <div className="alert alert-danger small">{fetchError}</div>
+      ) : events.length === 0 ? (
+        <div className="card">
+          <div className="card-body text-center py-5 text-body-secondary">
+            <i className="bi bi-calendar-x fs-2 d-block mb-2"></i>
+            Tiada acara aktif ditemui buat masa ini. Gunakan ID acara terus di atas jika anda mempunyai pautan khas.
           </div>
         </div>
-      </section>
+      ) : (
+        <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+          {events.map((ev) => (
+            <div key={ev.event_id} className="col">
+              <div className="card h-100 shadow-sm">
+                {ev.image_url && (
+                  <img
+                    src={ev.image_url}
+                    alt={ev.event_name}
+                    className="card-img-top event-banner-16x9"
+                  />
+                )}
+                <div className="card-body d-flex flex-column">
+                  <div className="d-flex justify-content-between align-items-center mb-2">
+                    <span className="badge text-bg-success">ACTIVE</span>
+                    <small className="font-monospace text-body-secondary">#{ev.event_id}</small>
+                  </div>
+                  <h5 className="card-title fw-bold">{ev.event_name}</h5>
+                  {ev.description && (
+                    <p className="card-text small text-body-secondary text-truncate mb-2">
+                      {ev.description}
+                    </p>
+                  )}
+                  <div className="small text-body-secondary mb-3 mt-auto">
+                    {ev.event_date && (
+                      <div>
+                        <i className="bi bi-calendar3 me-1"></i>
+                        {ev.event_date} {ev.event_time ? `• ${ev.event_time}` : ''}
+                      </div>
+                    )}
+                    {ev.location && (
+                      <div className="text-truncate">
+                        <i className="bi bi-geo-alt me-1"></i>
+                        {ev.location}
+                      </div>
+                    )}
+                    <div className="mt-1">
+                      <i className="bi bi-people me-1"></i>
+                      {ev.counts?.going || 0} Hadir
+                      {ev.max_capacity > 0 ? ` / ${ev.max_capacity} maks` : ''}
+                    </div>
+                  </div>
+                  <Link to={`/event/${ev.event_id}`} className="btn btn-primary btn-sm w-100">
+                    Daftar / RSVP
+                    <i className="bi bi-box-arrow-in-right ms-1"></i>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
