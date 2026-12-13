@@ -65,7 +65,7 @@ export function submitRsvp(payload) {
 }
 
 export function adminGetDashboard(idToken) {
-  return postAction('adminGetDashboard', { idToken });
+  return postAction('adminListEvents', { idToken });
 }
 
 export function adminListEvents(idToken) {
