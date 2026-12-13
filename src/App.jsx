@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import EventPage from './pages/EventPage';
-import AdminPage from './pages/AdminPage';
+
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 /**
  * Supports `?event=<event_id>` links by redirecting to `/#/event/<event_id>`
@@ -30,9 +31,20 @@ function AppLayout() {
 
   if (isAdminRoute) {
     return (
-      <Routes>
-        <Route path="/admin" element={<AdminPage />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <div className="login-page bg-body-secondary min-vh-100">
+            <div className="text-center">
+              <div className="spinner-border text-primary mb-2" role="status"></div>
+              <p className="small text-body-secondary mb-0">Memuatkan AdminLTE...</p>
+            </div>
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/admin" element={<AdminPage />} />
+        </Routes>
+      </Suspense>
     );
   }
 
