@@ -201,6 +201,8 @@ function handleSubmitRsvp_(ss, body) {
   if (!isValidMalaysiaPhone_(attendeePhone)) {
     return { ok: false, error: 'Sila masukkan nombor telefon yang sah (format: 01212345678).' };
   }
+  // Store in 60... format so Google Sheets does not strip the leading 0
+  attendeePhone = formatWasaplaPhone_(attendeePhone);
 
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var eventRow = null;
@@ -285,16 +287,18 @@ function handleSubmitRsvp_(ss, body) {
   var rsvpId = existingRowIndex > 0 ? String(data[existingRowIndex - 1][colIdx.rsvp_id]) : Utilities.getUuid();
   var waSentAt = existingWaSentAt;
   var waAutoSent = false;
+  var waError = '';
 
   // Auto-reply WhatsApp via Wasapla.org if enabled on this event
-  if (parseBool_(eventRow.auto_reply_wa) && hasWasaplaConfig_()) {
+  if (parseBool_(eventRow.auto_reply_wa) && hasWasaplaConfig_() && attendeePhone) {
     try {
       var autoMsg = buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus);
       sendWasaplaMessage_(attendeePhone, autoMsg);
       waSentAt = nowIso;
       waAutoSent = true;
     } catch (waErr) {
-      Logger.log('Wasapla auto-reply failed: ' + waErr.message);
+      waError = waErr && waErr.message ? waErr.message : String(waErr);
+      Logger.log('Wasapla auto-reply failed: ' + waError);
     }
   }
 
@@ -327,6 +331,7 @@ function handleSubmitRsvp_(ss, body) {
     ok: true,
     updated: existingRowIndex > 0,
     waAutoSent: waAutoSent,
+    waError: waError || undefined,
     rsvp: rowObj,
     counts: updatedCounts,
   };
@@ -655,40 +660,83 @@ function hasWasaplaConfig_() {
   );
 }
 
+function formatWasaplaPhone_(phone) {
+  var clean = String(phone || '').replace(/[^0-9]/g, '');
+  if (!clean) return '';
+  if (clean.charAt(0) === '0') {
+    return '6' + clean;
+  }
+  if (clean.charAt(0) === '1' && clean.length >= 9 && clean.length <= 10) {
+    return '60' + clean;
+  }
+  return clean;
+}
+
+function resolveWasaplaSendUrl_(rawUrl) {
+  var clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (/\.php$/i.test(clean)) {
+    return clean;
+  }
+  clean = clean.replace(/\/send$/i, '');
+  return clean + '/send';
+}
+
+function normalizeWasaplaDomain_(rawDomain) {
+  return String(rawDomain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .toLowerCase();
+}
+
+/**
+ * Send outbound WhatsApp message via Wasapla.org v2.0.
+ * - WASAPLA_DOMAIN -> sent as X-App-Domain header (4-layer domain pairing guard).
+ * - Note: Webhook Secret (X-Bot-Token, whsec_...) is only sent BY Wasapla TO your
+ *   inbound webhook URL; it is NOT required or used for outbound /send calls.
+ */
 function sendWasaplaMessage_(phone, message) {
   var props = PropertiesService.getScriptProperties();
-  var matchingUrl = String(props.getProperty('WASAPLA_MATCHING_URL') || '').replace(/\/+$/, '');
+  var matchingUrl = props.getProperty('WASAPLA_MATCHING_URL');
   var apiKey = String(props.getProperty('WASAPLA_API_KEY') || '').trim();
-  var domain = String(props.getProperty('WASAPLA_DOMAIN') || '').trim();
+  var domain = normalizeWasaplaDomain_(props.getProperty('WASAPLA_DOMAIN'));
 
-  if (!matchingUrl || !apiKey || !domain) {
+  var url = resolveWasaplaSendUrl_(matchingUrl);
+  if (!url || !apiKey || !domain) {
     throw new Error('Wasapla Script Properties incomplete');
   }
 
-  var url = matchingUrl + '/send';
+  var formattedPhone = formatWasaplaPhone_(phone);
+  if (!formattedPhone) {
+    throw new Error('Nombor telefon tidak sah untuk Wasapla');
+  }
+
   var res = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
     muteHttpExceptions: true,
     headers: {
       Authorization: 'Bearer ' + apiKey,
+      'X-Api-Key': apiKey,
       'X-App-Domain': domain,
     },
     payload: JSON.stringify({
-      phone: phone,
+      phone: formattedPhone,
       message: message,
     }),
   });
 
   var code = res.getResponseCode();
-  var text = res.getContentText();
+  var text = res.getContentText() || '';
   var parsed = {};
   try {
     parsed = JSON.parse(text);
   } catch (e) {}
 
-  if (code < 200 || code >= 300 || parsed.success === false) {
-    throw new Error(parsed.error || parsed.message || 'Wasapla HTTP ' + code);
+  if (code < 200 || code >= 300 || parsed.success === false || parsed.ok === false) {
+    var detail = parsed.error || parsed.message || text.slice(0, 200);
+    throw new Error('Wasapla HTTP ' + code + (detail ? ': ' + detail : ''));
   }
   return parsed;
 }
@@ -903,8 +951,43 @@ function normalizePhone_(phone) {
   return String(phone || '').replace(/[\s\-\(\)\+]/g, '').trim();
 }
 
+function testWasapla() {
+  var props = PropertiesService.getScriptProperties();
+  var rawUrl = String(props.getProperty('WASAPLA_MATCHING_URL') || '').trim();
+  var apiKey = String(props.getProperty('WASAPLA_API_KEY') || '').trim();
+  var domain = normalizeWasaplaDomain_(props.getProperty('WASAPLA_DOMAIN'));
+  var sendUrl = resolveWasaplaSendUrl_(rawUrl);
+
+  Logger.log('WASAPLA_MATCHING_URL (raw): ' + rawUrl);
+  Logger.log('Resolved Send URL: ' + sendUrl);
+  Logger.log('WASAPLA_DOMAIN (X-App-Domain): ' + domain);
+  Logger.log('WASAPLA_API_KEY prefix: ' + (apiKey ? apiKey.slice(0, 12) + '...' : '(EMPTY)'));
+
+  if (!sendUrl || !apiKey || !domain) {
+    Logger.log('ERROR: Script Properties tidak lengkap.');
+    return;
+  }
+
+  if (!/\.php$/i.test(sendUrl)) {
+    var statusUrl = sendUrl.replace(/\/send$/i, '') + '/status';
+    var res = UrlFetchApp.fetch(statusUrl, {
+      method: 'get',
+      muteHttpExceptions: true,
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+        'X-Api-Key': apiKey,
+        'X-App-Domain': domain,
+      },
+    });
+    Logger.log('GET ' + statusUrl + ' -> HTTP ' + res.getResponseCode());
+    Logger.log('Response: ' + res.getContentText());
+  } else {
+    Logger.log('Endpoint menggunakan PHP (' + sendUrl + '). Sila semak dengan adminSendWasapla atau curl POST.');
+  }
+}
+
 function isValidMalaysiaPhone_(phone) {
-  return /^01\d{8,9}$/.test(phone) || /^0\d{8,11}$/.test(phone);
+  return /^01\d{8,9}$/.test(phone) || /^0\d{8,11}$/.test(phone) || /^60\d{9,11}$/.test(phone);
 }
 
 function parseBool_(val) {
