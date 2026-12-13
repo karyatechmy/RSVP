@@ -35,9 +35,17 @@ jobs:
             npm install
           fi
 
+      - name: Check build secrets presence
+        env:
+          HAS_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID != '' || secrets.GOOGLE_CLIENT_ID != '' }}
+          HAS_API_URL: ${{ secrets.VITE_API_BASE_URL != '' }}
+        run: |
+          echo "GOOGLE_CLIENT_ID present: $HAS_CLIENT_ID"
+          echo "VITE_API_BASE_URL present: $HAS_API_URL"
+
       - name: Build static SPA with injected secrets
         env:
-          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
         run: npm run build
 
