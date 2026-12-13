@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { CalendarCheck2, ShieldCheck, Home } from 'lucide-react';
+import { CalendarCheck2, Home } from 'lucide-react';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 
 export default function Navbar() {
@@ -50,17 +50,6 @@ export default function Navbar() {
           >
             <Home className="w-4 h-4" />
             <span className="hidden sm:inline">Home</span>
-          </Link>
-          <Link
-            to="/admin"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              isAdmin
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Admin</span>
           </Link>
         </nav>
       </div>

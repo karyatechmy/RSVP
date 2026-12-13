@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarCheck2, Database, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, CalendarCheck2, Database, Lock, Sparkles } from 'lucide-react';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { slugifyEventId } from '../lib/calendar';
 
@@ -79,16 +79,6 @@ export default function HomePage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          <div className="pt-2">
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-blue-600 transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Organizer? Go to Admin Dashboard &rarr;
-            </Link>
-          </div>
         </div>
 
         {/* Architecture Highlights */}
