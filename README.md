@@ -1,14 +1,16 @@
 # Multi-Event RSVP SaaS
 
-A lightweight, zero-cost, serverless **Multi-Event RSVP SaaS** built with **React + Vite + Tailwind CSS** (GitHub Pages), **Google Apps Script** (serverless REST API), and **Google Sheets** (database).
+A lightweight, zero-cost, serverless **Multi-Event RSVP SaaS** built with **React + Vite + Bootstrap 5.3 + AdminLTE 4** (GitHub Pages), **Google Apps Script** (serverless REST API), and **Google Sheets** (database).
 
 ## Features
 
 - **Zero-Secret Codebase:** No API keys, Sheet IDs, OAuth Client IDs, or Web App URLs are committed to the repository. Secrets are injected at build time via GitHub Actions.
-- **Multi-Event Admin Dashboard (`/#/admin`):**
-  - Protected by **Google Sign-In (SSO)** + an `Admins` whitelist tab in Google Sheets.
-  - Create events with custom slugs, dates, locations, descriptions, capacity limits, and per-event authentication modes (`SSO_ONLY`, `EMAIL_ONLY`, `BOTH`).
-  - Real-time RSVP headcounts (`Going`, `Maybe`, `Not Going`), status toggle (`ACTIVE` / `CLOSED`), attendee list modal, and CSV export.
+- **AdminLTE 4 Dashboard (`/#/admin`):**
+  - Protected by **Google Sign-In (SSO)** + an `Admins` whitelist tab in Google Sheets (unlisted emails are rejected immediately).
+  - **Role-Based Access Control (`SUPER_ADMIN` vs `ADMIN`):**
+    - `SUPER_ADMIN`: Views all events, platform-wide RSVP trends & analytics charts, multi-event participant directory (how many events each user joined), and manages `ADMIN` emails (add/remove Gmail accounts).
+    - `ADMIN`: Only views and manages events they created themselves, with analytics scoped to their own events.
+  - Create events with custom slugs, dates, locations, descriptions, capacity limits, per-event authentication modes (`SSO_ONLY`, `EMAIL_ONLY`, `BOTH`), and WhatsApp auto-reply/blasting via Wasapla.org.
 - **Public Attendee RSVP Flow (`/#/event/:eventId` or `?event=:eventId`):**
   - Supports Google SSO, Email-only guest mode, or both.
   - Duplicate-safe upserts in Google Sheets (same `email` + `event_id` updates the existing row).

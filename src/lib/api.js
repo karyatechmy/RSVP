@@ -3,7 +3,7 @@ import { config } from './config';
 function assertApiUrl() {
   if (!config.apiBaseUrl) {
     throw new Error(
-      'API endpoint is not configured. Set VITE_API_BASE_URL in GitHub Secrets or .env.local.'
+      'API endpoint belum dikonfigurasi. Tetapkan VITE_API_BASE_URL dalam GitHub Secrets atau .env.local.'
     );
   }
   return config.apiBaseUrl;
@@ -15,12 +15,22 @@ async function parseGasResponse(response) {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error('Unexpected response from server. Please check your Apps Script deployment.');
+    throw new Error('Respons pelayan tidak sah. Sila semak deployment Google Apps Script.');
   }
   if (!data.ok) {
-    throw new Error(data.error || 'Request failed');
+    throw new Error(data.error || 'Permintaan gagal');
   }
   return data;
+}
+
+/**
+ * Public GET: Fetch active public events list.
+ */
+export async function listPublicEvents() {
+  const baseUrl = assertApiUrl();
+  const url = `${baseUrl}?action=listPublicEvents`;
+  const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+  return parseGasResponse(res);
 }
 
 /**
@@ -54,8 +64,12 @@ export function submitRsvp(payload) {
   return postAction('submitRsvp', payload);
 }
 
+export function adminGetDashboard(idToken) {
+  return postAction('adminGetDashboard', { idToken });
+}
+
 export function adminListEvents(idToken) {
-  return postAction('adminListEvents', { idToken });
+  return adminGetDashboard(idToken);
 }
 
 export function adminCreateEvent(idToken, event) {
@@ -72,4 +86,12 @@ export function adminGetRsvps(idToken, eventId) {
 
 export function adminSendWasapla(idToken, eventId, rsvpIds, customMessage = '') {
   return postAction('adminSendWasapla', { idToken, eventId, rsvpIds, customMessage });
+}
+
+export function adminAddAdmin(idToken, email) {
+  return postAction('adminAddAdmin', { idToken, email });
+}
+
+export function adminRemoveAdmin(idToken, email) {
+  return postAction('adminRemoveAdmin', { idToken, email });
 }

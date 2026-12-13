@@ -7,7 +7,11 @@
  * - Wasapla API credentials (`WASAPLA_MATCHING_URL`, `WASAPLA_API_KEY`, `WASAPLA_DOMAIN`)
  *   are stored strictly in Script Properties, never in frontend code.
  * - Admin endpoints verify the Google ID Token via Google's `tokeninfo` endpoint AND check the
- *   `Admins` whitelist sheet on every request.
+ *   `Admins` whitelist sheet on every request. Emails not present in `Admins` are rejected.
+ * - Role-Based Access Control (RBAC):
+ *   - `SUPER_ADMIN`: Sees all events, all analytics/trends, user multi-event participation,
+ *     and can add/remove `ADMIN` emails in the `Admins` whitelist.
+ *   - `ADMIN`: Only sees and manages events where `created_by === admin.email`.
  * - Write operations acquire `LockService.getScriptLock()` to prevent race conditions.
  */
 
@@ -18,7 +22,7 @@ var SHEET_NAMES = {
 };
 
 var HEADERS = {
-  Admins: ['email', 'role', 'added_at'],
+  Admins: ['email', 'role', 'added_at', 'added_by'],
   Events: [
     'event_id',
     'event_name',
@@ -51,6 +55,7 @@ var HEADERS = {
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
 var VALID_EVENT_STATUSES = ['ACTIVE', 'CLOSED'];
 var VALID_RSVP_STATUSES = ['GOING', 'MAYBE', 'NOT_GOING'];
+var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 
 /**
  * Run this once manually from the Apps Script Editor to initialize or migrate tabs and headers.
@@ -65,6 +70,7 @@ function setupDatabase() {
  * HTTP GET handler
  * - ?action=health
  * - ?action=getEvent&eventId=<id>
+ * - ?action=listPublicEvents
  */
 function doGet(e) {
   try {
@@ -84,6 +90,10 @@ function doGet(e) {
         return jsonResponse_({ ok: false, error: 'Missing required parameter: eventId' });
       }
       return jsonResponse_(handleGetEvent_(ss, eventId));
+    }
+
+    if (action === 'listPublicEvents') {
+      return jsonResponse_(handleListPublicEvents_(ss));
     }
 
     return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action });
@@ -119,7 +129,8 @@ function doPost(e) {
         }));
 
       case 'adminListEvents':
-        return jsonResponse_(handleAdminListEvents_(ss, body));
+      case 'adminGetDashboard':
+        return jsonResponse_(handleAdminGetDashboard_(ss, body));
 
       case 'adminCreateEvent':
         return jsonResponse_(withLock_(function () {
@@ -139,6 +150,16 @@ function doPost(e) {
           return handleAdminSendWasapla_(ss, body);
         }));
 
+      case 'adminAddAdmin':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminAddAdmin_(ss, body);
+        }));
+
+      case 'adminRemoveAdmin':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminRemoveAdmin_(ss, body);
+        }));
+
       default:
         return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });
     }
@@ -150,6 +171,39 @@ function doPost(e) {
 /* ============================================================================
  * Public Handlers
  * ========================================================================== */
+
+function handleListPublicEvents_(ss) {
+  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+
+  var countsByEvent = buildRsvpCountsMap_(rsvps);
+  var list = [];
+
+  for (var i = events.length - 1; i >= 0; i--) {
+    var ev = events[i];
+    if (String(ev.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
+      continue;
+    }
+    var id = String(ev.event_id || '').trim();
+    if (!id) continue;
+
+    list.push({
+      event_id: id,
+      event_name: String(ev.event_name || ''),
+      event_date: formatSheetDate_(ev.event_date),
+      event_time: formatSheetTime_(ev.event_time),
+      location: String(ev.location || ''),
+      description: String(ev.description || ''),
+      auth_mode: String(ev.auth_mode || 'BOTH'),
+      max_capacity: Number(ev.max_capacity || 0),
+      status: 'ACTIVE',
+      image_url: String(ev.image_url || ''),
+      counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
+    });
+  }
+
+  return { ok: true, events: list };
+}
 
 function handleGetEvent_(ss, eventId) {
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
@@ -338,34 +392,35 @@ function handleSubmitRsvp_(ss, body) {
 }
 
 /* ============================================================================
- * Admin Handlers (Protected by Google ID Token + Admins Whitelist)
+ * Admin & Super Admin Handlers (Protected by Google ID Token + Admins Whitelist)
  * ========================================================================== */
 
-function handleAdminListEvents_(ss, body) {
+function handleAdminGetDashboard_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
-  var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var isSuperAdmin = admin.role === 'SUPER_ADMIN';
 
-  var countsByEvent = {};
-  for (var i = 0; i < rsvps.length; i++) {
-    var evId = String(rsvps[i].event_id).trim();
-    if (!countsByEvent[evId]) {
-      countsByEvent[evId] = { going: 0, maybe: 0, notGoing: 0, total: 0 };
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var countsByEvent = buildRsvpCountsMap_(allRsvps);
+
+  // RBAC: SUPER_ADMIN sees all events; ADMIN only sees events they created
+  var visibleEvents = [];
+  var visibleEventMap = {};
+  var visibleEventIds = {};
+
+  for (var j = allEvents.length - 1; j >= 0; j--) {
+    var ev = allEvents[j];
+    var id = String(ev.event_id || '').trim();
+    if (!id) continue;
+
+    var createdBy = String(ev.created_by || '').trim().toLowerCase();
+    if (!isSuperAdmin && createdBy !== admin.email) {
+      continue;
     }
-    var st = String(rsvps[i].rsvp_status).toUpperCase();
-    if (st === 'GOING') countsByEvent[evId].going++;
-    else if (st === 'MAYBE') countsByEvent[evId].maybe++;
-    else if (st === 'NOT_GOING') countsByEvent[evId].notGoing++;
-    countsByEvent[evId].total++;
-  }
 
-  var result = [];
-  for (var j = events.length - 1; j >= 0; j--) {
-    var ev = events[j];
-    var id = String(ev.event_id).trim();
-    result.push({
+    var formattedEvent = {
       event_id: id,
-      event_name: String(ev.event_name),
+      event_name: String(ev.event_name || ''),
       event_date: formatSheetDate_(ev.event_date),
       event_time: formatSheetTime_(ev.event_time),
       location: String(ev.location || ''),
@@ -373,21 +428,44 @@ function handleAdminListEvents_(ss, body) {
       auth_mode: String(ev.auth_mode || 'BOTH'),
       max_capacity: Number(ev.max_capacity || 0),
       status: String(ev.status || 'ACTIVE'),
-      created_by: String(ev.created_by || ''),
+      created_by: createdBy,
       created_at: String(ev.created_at || ''),
       image_url: String(ev.image_url || ''),
       auto_reply_wa: parseBool_(ev.auto_reply_wa),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
-    });
+    };
+
+    visibleEvents.push(formattedEvent);
+    visibleEventMap[id] = formattedEvent;
+    visibleEventIds[id] = true;
   }
 
-  return {
+  // Scope RSVPs to visible events only
+  var scopedRsvps = [];
+  for (var r = 0; r < allRsvps.length; r++) {
+    var rEvId = String(allRsvps[r].event_id || '').trim();
+    if (visibleEventIds[rEvId]) {
+      scopedRsvps.push(allRsvps[r]);
+    }
+  }
+
+  var analytics = buildAnalytics_(visibleEvents, scopedRsvps, visibleEventMap);
+
+  var response = {
     ok: true,
     admin: admin,
-    events: result,
-    spreadsheetUrl: ss.getUrl(),
+    events: visibleEvents,
+    analytics: analytics,
+    spreadsheetUrl: isSuperAdmin ? ss.getUrl() : '',
     wasaplaConfigured: hasWasaplaConfig_(),
   };
+
+  if (isSuperAdmin) {
+    response.admins = buildAdminsDirectory_(ss, allEvents, countsByEvent);
+    response.users = buildUserParticipations_(scopedRsvps, visibleEventMap);
+  }
+
+  return response;
 }
 
 function handleAdminCreateEvent_(ss, body) {
@@ -464,7 +542,7 @@ function handleAdminCreateEvent_(ss, body) {
 }
 
 function handleAdminUpdateEvent_(ss, body) {
-  requireAdmin_(ss, body.idToken);
+  var admin = requireAdmin_(ss, body.idToken);
   var eventId = String(body.eventId || '').trim();
   var updates = body.updates || {};
 
@@ -475,10 +553,11 @@ function handleAdminUpdateEvent_(ss, body) {
   var sheet = ss.getSheetByName(SHEET_NAMES.EVENTS);
   var data = sheet.getDataRange().getValues();
   var headers = data[0];
+  var colMap = indexMap_(headers);
   var targetRow = -1;
 
   for (var r = 1; r < data.length; r++) {
-    if (String(data[r][0]).trim() === eventId) {
+    if (String(data[r][colMap.event_id]).trim() === eventId) {
       targetRow = r + 1;
       break;
     }
@@ -487,6 +566,10 @@ function handleAdminUpdateEvent_(ss, body) {
   if (targetRow === -1) {
     return { ok: false, error: 'Event not found' };
   }
+
+  var rowArr = data[targetRow - 1];
+  var createdBy = colMap.created_by !== undefined ? String(rowArr[colMap.created_by] || '').trim().toLowerCase() : '';
+  assertEventAccess_(admin, createdBy);
 
   if (updates.status !== undefined) {
     var nextStatus = String(updates.status).toUpperCase();
@@ -525,7 +608,6 @@ function handleAdminUpdateEvent_(ss, body) {
     'auto_reply_wa',
   ];
 
-  var rowArr = data[targetRow - 1];
   for (var i = 0; i < editableFields.length; i++) {
     var field = editableFields[i];
     if (updates[field] !== undefined) {
@@ -542,11 +624,17 @@ function handleAdminUpdateEvent_(ss, body) {
 }
 
 function handleAdminGetRsvps_(ss, body) {
-  requireAdmin_(ss, body.idToken);
+  var admin = requireAdmin_(ss, body.idToken);
   var eventId = String(body.eventId || '').trim();
   if (!eventId) {
     return { ok: false, error: 'Missing eventId' };
   }
+
+  var eventRow = findEventById_(ss, eventId);
+  if (!eventRow) {
+    return { ok: false, error: 'Event not found' };
+  }
+  assertEventAccess_(admin, String(eventRow.created_by || '').trim().toLowerCase());
 
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
   var list = [];
@@ -571,7 +659,7 @@ function handleAdminGetRsvps_(ss, body) {
 }
 
 function handleAdminSendWasapla_(ss, body) {
-  requireAdmin_(ss, body.idToken);
+  var admin = requireAdmin_(ss, body.idToken);
 
   if (!hasWasaplaConfig_()) {
     return {
@@ -589,17 +677,11 @@ function handleAdminSendWasapla_(ss, body) {
     return { ok: false, error: 'Missing eventId or selected rsvpIds.' };
   }
 
-  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
-  var eventRow = null;
-  for (var i = 0; i < events.length; i++) {
-    if (String(events[i].event_id).trim() === eventId) {
-      eventRow = events[i];
-      break;
-    }
-  }
+  var eventRow = findEventById_(ss, eventId);
   if (!eventRow) {
     return { ok: false, error: 'Event not found' };
   }
+  assertEventAccess_(admin, String(eventRow.created_by || '').trim().toLowerCase());
 
   var rsvpSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
   var data = rsvpSheet.getDataRange().getValues();
@@ -647,6 +729,353 @@ function handleAdminSendWasapla_(ss, body) {
   return { ok: true, results: results };
 }
 
+function handleAdminAddAdmin_(ss, body) {
+  var superAdmin = requireSuperAdmin_(ss, body.idToken);
+  var email = String(body.email || '').trim().toLowerCase();
+
+  if (!isValidEmail_(email)) {
+    return { ok: false, error: 'Sila masukkan alamat emel Google / Gmail yang sah.' };
+  }
+
+  var adminSheet = ss.getSheetByName(SHEET_NAMES.ADMINS);
+  var existing = getSheetObjects_(ss, SHEET_NAMES.ADMINS);
+  for (var i = 0; i < existing.length; i++) {
+    if (String(existing[i].email || '').trim().toLowerCase() === email) {
+      return { ok: false, error: 'Emel ' + email + ' sudah wujud dalam senarai Admin.' };
+    }
+  }
+
+  var headers = adminSheet.getDataRange().getValues()[0];
+  var nowIso = new Date().toISOString();
+  var adminObj = {
+    email: email,
+    role: 'ADMIN',
+    added_at: nowIso,
+    added_by: superAdmin.email,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return adminObj[h] !== undefined ? adminObj[h] : '';
+  });
+  adminSheet.appendRow(rowValues);
+
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var countsByEvent = buildRsvpCountsMap_(allRsvps);
+
+  return {
+    ok: true,
+    admins: buildAdminsDirectory_(ss, allEvents, countsByEvent),
+  };
+}
+
+function handleAdminRemoveAdmin_(ss, body) {
+  var superAdmin = requireSuperAdmin_(ss, body.idToken);
+  var targetEmail = String(body.email || '').trim().toLowerCase();
+
+  if (!targetEmail) {
+    return { ok: false, error: 'Emel diperlukan.' };
+  }
+  if (targetEmail === superAdmin.email) {
+    return { ok: false, error: 'Tidak boleh memadam akaun SUPER_ADMIN sendiri.' };
+  }
+
+  var adminSheet = ss.getSheetByName(SHEET_NAMES.ADMINS);
+  var data = adminSheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+  var deleted = false;
+
+  for (var r = 1; r < data.length; r++) {
+    var rowEmail = String(data[r][colIdx.email] || '').trim().toLowerCase();
+    var rowRole = String(data[r][colIdx.role] || 'ADMIN').trim().toUpperCase();
+    if (rowEmail === targetEmail) {
+      if (rowRole === 'SUPER_ADMIN') {
+        return { ok: false, error: 'Akaun SUPER_ADMIN tidak boleh dipadam melalui papan pemuka.' };
+      }
+      adminSheet.deleteRow(r + 1);
+      deleted = true;
+      break;
+    }
+  }
+
+  if (!deleted) {
+    return { ok: false, error: 'Admin tidak dijumpai: ' + targetEmail };
+  }
+
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var countsByEvent = buildRsvpCountsMap_(allRsvps);
+
+  return {
+    ok: true,
+    admins: buildAdminsDirectory_(ss, allEvents, countsByEvent),
+  };
+}
+
+/* ============================================================================
+ * Analytics, Trends & Directory Builders
+ * ========================================================================== */
+
+function buildRsvpCountsMap_(rsvps) {
+  var countsByEvent = {};
+  for (var i = 0; i < rsvps.length; i++) {
+    var evId = String(rsvps[i].event_id || '').trim();
+    if (!evId) continue;
+    if (!countsByEvent[evId]) {
+      countsByEvent[evId] = { going: 0, maybe: 0, notGoing: 0, total: 0 };
+    }
+    var st = String(rsvps[i].rsvp_status || '').toUpperCase();
+    if (st === 'GOING') countsByEvent[evId].going++;
+    else if (st === 'MAYBE') countsByEvent[evId].maybe++;
+    else if (st === 'NOT_GOING') countsByEvent[evId].notGoing++;
+    countsByEvent[evId].total++;
+  }
+  return countsByEvent;
+}
+
+function buildAdminsDirectory_(ss, allEvents, countsByEvent) {
+  var admins = getSheetObjects_(ss, SHEET_NAMES.ADMINS);
+  var eventsCountByAdmin = {};
+  var rsvpCountByAdmin = {};
+
+  for (var i = 0; i < allEvents.length; i++) {
+    var ev = allEvents[i];
+    var owner = String(ev.created_by || '').trim().toLowerCase();
+    var evId = String(ev.event_id || '').trim();
+    if (!owner) continue;
+    eventsCountByAdmin[owner] = (eventsCountByAdmin[owner] || 0) + 1;
+    var evTotal = countsByEvent[evId] ? countsByEvent[evId].total : 0;
+    rsvpCountByAdmin[owner] = (rsvpCountByAdmin[owner] || 0) + evTotal;
+  }
+
+  var list = [];
+  for (var a = 0; a < admins.length; a++) {
+    var email = String(admins[a].email || '').trim().toLowerCase();
+    if (!email) continue;
+    var role = String(admins[a].role || 'ADMIN').trim().toUpperCase();
+    list.push({
+      email: email,
+      role: role,
+      added_at: String(admins[a].added_at || ''),
+      added_by: String(admins[a].added_by || ''),
+      events_created: eventsCountByAdmin[email] || 0,
+      total_rsvps: rsvpCountByAdmin[email] || 0,
+    });
+  }
+
+  return list;
+}
+
+function buildUserParticipations_(scopedRsvps, visibleEventMap) {
+  var userMap = {};
+
+  for (var i = 0; i < scopedRsvps.length; i++) {
+    var row = scopedRsvps[i];
+    var email = String(row.attendee_email || '').trim().toLowerCase();
+    if (!email) continue;
+
+    var evId = String(row.event_id || '').trim();
+    var ev = visibleEventMap[evId];
+    var status = String(row.rsvp_status || '').toUpperCase();
+    var updatedAt = String(row.updated_at || '');
+    var authMethod = String(row.auth_method || '');
+
+    if (!userMap[email]) {
+      userMap[email] = {
+        attendee_email: email,
+        attendee_name: String(row.attendee_name || ''),
+        attendee_phone: String(row.attendee_phone || ''),
+        event_ids_map: {},
+        events: [],
+        going_count: 0,
+        maybe_count: 0,
+        not_going_count: 0,
+        auth_methods_map: {},
+        last_rsvp_at: updatedAt,
+      };
+    }
+
+    var u = userMap[email];
+    if (row.attendee_name) u.attendee_name = String(row.attendee_name);
+    if (row.attendee_phone) u.attendee_phone = String(row.attendee_phone);
+    if (authMethod) u.auth_methods_map[authMethod] = true;
+    if (updatedAt && (!u.last_rsvp_at || updatedAt > u.last_rsvp_at)) {
+      u.last_rsvp_at = updatedAt;
+    }
+
+    if (status === 'GOING') u.going_count++;
+    else if (status === 'MAYBE') u.maybe_count++;
+    else if (status === 'NOT_GOING') u.not_going_count++;
+
+    if (!u.event_ids_map[evId]) {
+      u.event_ids_map[evId] = true;
+      u.events.push({
+        event_id: evId,
+        event_name: ev ? ev.event_name : evId,
+        event_date: ev ? ev.event_date : '',
+        rsvp_status: status,
+        auth_method: authMethod,
+        updated_at: updatedAt,
+      });
+    }
+  }
+
+  var list = [];
+  for (var key in userMap) {
+    if (!userMap.hasOwnProperty(key)) continue;
+    var item = userMap[key];
+    var authMethods = [];
+    for (var m in item.auth_methods_map) {
+      if (item.auth_methods_map.hasOwnProperty(m)) authMethods.push(m);
+    }
+    list.push({
+      attendee_email: item.attendee_email,
+      attendee_name: item.attendee_name,
+      attendee_phone: item.attendee_phone,
+      event_count: item.events.length,
+      going_count: item.going_count,
+      maybe_count: item.maybe_count,
+      not_going_count: item.not_going_count,
+      auth_methods: authMethods,
+      last_rsvp_at: item.last_rsvp_at,
+      events: item.events,
+    });
+  }
+
+  list.sort(function (a, b) {
+    if (b.event_count !== a.event_count) return b.event_count - a.event_count;
+    return String(b.last_rsvp_at || '').localeCompare(String(a.last_rsvp_at || ''));
+  });
+
+  return list;
+}
+
+function buildAnalytics_(visibleEvents, scopedRsvps, visibleEventMap) {
+  var totalGoing = 0;
+  var totalMaybe = 0;
+  var totalNotGoing = 0;
+  var ssoCount = 0;
+  var emailCount = 0;
+  var waSentCount = 0;
+  var dailyMap = {};
+  var userEventSets = {};
+
+  for (var i = 0; i < scopedRsvps.length; i++) {
+    var r = scopedRsvps[i];
+    var st = String(r.rsvp_status || '').toUpperCase();
+    var auth = String(r.auth_method || '').toUpperCase();
+    var email = String(r.attendee_email || '').trim().toLowerCase();
+    var evId = String(r.event_id || '').trim();
+
+    if (st === 'GOING') totalGoing++;
+    else if (st === 'MAYBE') totalMaybe++;
+    else if (st === 'NOT_GOING') totalNotGoing++;
+
+    if (auth === 'GOOGLE_SSO') ssoCount++;
+    else if (auth === 'EMAIL_GUEST') emailCount++;
+
+    if (String(r.wa_sent_at || '').trim()) {
+      waSentCount++;
+    }
+
+    if (email && evId) {
+      if (!userEventSets[email]) userEventSets[email] = {};
+      userEventSets[email][evId] = true;
+    }
+
+    var dateKey = extractDateKey_(r.updated_at);
+    if (dateKey) {
+      if (!dailyMap[dateKey]) {
+        dailyMap[dateKey] = { date: dateKey, going: 0, maybe: 0, notGoing: 0, total: 0 };
+      }
+      if (st === 'GOING') dailyMap[dateKey].going++;
+      else if (st === 'MAYBE') dailyMap[dateKey].maybe++;
+      else if (st === 'NOT_GOING') dailyMap[dateKey].notGoing++;
+      dailyMap[dateKey].total++;
+    }
+  }
+
+  var dailyTrend = [];
+  for (var d in dailyMap) {
+    if (dailyMap.hasOwnProperty(d)) {
+      dailyTrend.push(dailyMap[d]);
+    }
+  }
+  dailyTrend.sort(function (a, b) {
+    return a.date.localeCompare(b.date);
+  });
+
+  var uniqueUsers = 0;
+  var multiEventUsers = 0;
+  var maxEventsJoined = 0;
+  var distribution = { one: 0, two: 0, threePlus: 0 };
+
+  for (var u in userEventSets) {
+    if (!userEventSets.hasOwnProperty(u)) continue;
+    uniqueUsers++;
+    var cnt = 0;
+    for (var eid in userEventSets[u]) {
+      if (userEventSets[u].hasOwnProperty(eid)) cnt++;
+    }
+    if (cnt > 1) multiEventUsers++;
+    if (cnt > maxEventsJoined) maxEventsJoined = cnt;
+    if (cnt === 1) distribution.one++;
+    else if (cnt === 2) distribution.two++;
+    else if (cnt >= 3) distribution.threePlus++;
+  }
+
+  var eventBreakdown = [];
+  for (var e = 0; e < visibleEvents.length; e++) {
+    var ev = visibleEvents[e];
+    eventBreakdown.push({
+      event_id: ev.event_id,
+      event_name: ev.event_name,
+      status: ev.status,
+      going: ev.counts.going,
+      maybe: ev.counts.maybe,
+      notGoing: ev.counts.notGoing,
+      total: ev.counts.total,
+      max_capacity: ev.max_capacity,
+    });
+  }
+
+  return {
+    summary: {
+      totalEvents: visibleEvents.length,
+      activeEvents: visibleEvents.filter(function (ev) { return ev.status === 'ACTIVE'; }).length,
+      totalRsvps: scopedRsvps.length,
+      totalGoing: totalGoing,
+      totalMaybe: totalMaybe,
+      totalNotGoing: totalNotGoing,
+      uniqueParticipants: uniqueUsers,
+      multiEventParticipants: multiEventUsers,
+      maxEventsJoined: maxEventsJoined,
+      avgEventsPerUser: uniqueUsers > 0 ? Math.round((scopedRsvps.length / uniqueUsers) * 100) / 100 : 0,
+      waSentCount: waSentCount,
+    },
+    authBreakdown: {
+      googleSso: ssoCount,
+      emailGuest: emailCount,
+    },
+    multiEventDistribution: distribution,
+    dailyTrend: dailyTrend,
+    eventBreakdown: eventBreakdown,
+  };
+}
+
+function extractDateKey_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  var str = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  return '';
+}
+
 /* ============================================================================
  * Wasapla.org API v2.0 Integration
  * ========================================================================== */
@@ -690,12 +1119,6 @@ function normalizeWasaplaDomain_(rawDomain) {
     .toLowerCase();
 }
 
-/**
- * Send outbound WhatsApp message via Wasapla.org v2.0.
- * - WASAPLA_DOMAIN -> sent as X-App-Domain header (4-layer domain pairing guard).
- * - Note: Webhook Secret (X-Bot-Token, whsec_...) is only sent BY Wasapla TO your
- *   inbound webhook URL; it is NOT required or used for outbound /send calls.
- */
 function sendWasaplaMessage_(phone, message) {
   var props = PropertiesService.getScriptProperties();
   var matchingUrl = props.getProperty('WASAPLA_MATCHING_URL');
@@ -793,13 +1216,13 @@ function verifyGoogleIdToken_(idToken) {
   var code = response.getResponseCode();
 
   if (code !== 200) {
-    throw new Error('Invalid or expired Google ID token.');
+    throw new Error('Token Google tidak sah atau telah tamat tempoh.');
   }
 
   var payload = JSON.parse(response.getContentText());
   var isVerified = payload.email_verified === true || payload.email_verified === 'true';
   if (!isVerified || !payload.email) {
-    throw new Error('Google account email is not verified.');
+    throw new Error('Emel akaun Google tidak disahkan.');
   }
 
   var expectedClientId = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID');
@@ -820,22 +1243,48 @@ function requireAdmin_(ss, idToken) {
 
   for (var i = 0; i < admins.length; i++) {
     var adminEmail = String(admins[i].email || '').trim().toLowerCase();
-    if (adminEmail && adminEmail === user.email) {
+    var role = String(admins[i].role || 'ADMIN').trim().toUpperCase();
+    if (adminEmail && adminEmail === user.email && VALID_ADMIN_ROLES.indexOf(role) !== -1) {
       return {
         email: user.email,
         name: user.name,
         picture: user.picture,
-        role: String(admins[i].role || 'ADMIN'),
+        role: role,
       };
     }
   }
 
-  throw new Error('Access denied: ' + user.email + ' is not in the Admins whitelist.');
+  throw new Error('Akses ditolak: ' + user.email + ' tidak berdaftar dalam senarai Admins. Sila hubungi SUPER_ADMIN.');
+}
+
+function requireSuperAdmin_(ss, idToken) {
+  var admin = requireAdmin_(ss, idToken);
+  if (admin.role !== 'SUPER_ADMIN') {
+    throw new Error('Akses ditolak: Hanya SUPER_ADMIN dibenarkan melakukan tindakan ini.');
+  }
+  return admin;
+}
+
+function assertEventAccess_(admin, eventCreatedByEmail) {
+  if (admin.role === 'SUPER_ADMIN') return;
+  if (!eventCreatedByEmail || eventCreatedByEmail !== admin.email) {
+    throw new Error('Akses ditolak: ADMIN hanya boleh menguruskan acara yang dicipta oleh anda sendiri.');
+  }
 }
 
 /* ============================================================================
  * Spreadsheet & Utility Helpers
  * ========================================================================== */
+
+function findEventById_(ss, eventId) {
+  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  for (var i = 0; i < events.length; i++) {
+    if (String(events[i].event_id).trim() === eventId) {
+      return events[i];
+    }
+  }
+  return null;
+}
 
 function getSpreadsheet_() {
   var propId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
@@ -862,7 +1311,6 @@ function ensureDatabaseReady_(ss) {
       sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]).setFontWeight('bold');
       sheet.setFrozenRows(1);
     } else {
-      // Auto-migrate any newly added columns without disturbing existing rows
       var currentHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
       var missing = [];
       for (var c = 0; c < expectedHeaders.length; c++) {

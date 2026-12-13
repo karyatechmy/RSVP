@@ -1,5 +1,4 @@
 import { Link, useLocation } from 'react-router-dom';
-import { CalendarCheck2, Home } from 'lucide-react';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 
 export default function Navbar() {
@@ -8,51 +7,38 @@ export default function Navbar() {
   const configured = hasApiConfig() && hasGoogleConfig();
 
   return (
-    <header className="sticky top-0 z-40 bg-brand-950/95 backdrop-blur-md border-b border-slate-800 text-white shadow-sm">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-400 to-emerald-400 p-0.5 shadow-md shadow-cyan-500/20">
-            <div className="w-full h-full bg-brand-950 rounded-[10px] flex items-center justify-center">
-              <CalendarCheck2 className="w-5 h-5 text-cyan-400" />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display font-bold text-base sm:text-lg tracking-tight text-white">
-                RSVP SaaS
-              </span>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                Serverless
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block">
-              GitHub Pages • Google SSO • Google Sheets
-            </p>
-          </div>
+    <nav className="navbar navbar-expand-md navbar-dark bg-dark border-bottom border-secondary-subtle sticky-top">
+      <div className="container">
+        <Link to="/" className="navbar-brand d-flex align-items-center gap-2 fw-semibold">
+          <i className="bi bi-calendar2-check-fill text-primary"></i>
+          <span>RSVP Portal</span>
         </Link>
 
-        <nav className="flex items-center gap-2">
+        <div className="d-flex align-items-center gap-2">
           {!configured && (
             <span
+              className="badge text-bg-warning d-none d-md-inline-block"
               title="Missing VITE_API_BASE_URL or VITE_GOOGLE_CLIENT_ID"
-              className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30"
             >
-              Setup Required
+              Setup Diperlukan
             </span>
           )}
           <Link
             to="/"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              !isAdmin
-                ? 'bg-slate-800 text-white'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-            }`}
+            className={`btn btn-sm ${!isAdmin ? 'btn-primary' : 'btn-outline-light'}`}
           >
-            <Home className="w-4 h-4" />
-            <span className="hidden sm:inline">Home</span>
+            <i className="bi bi-house-door me-1"></i>
+            Utama
           </Link>
-        </nav>
+          <Link
+            to="/admin"
+            className={`btn btn-sm ${isAdmin ? 'btn-primary' : 'btn-outline-light'}`}
+          >
+            <i className="bi bi-shield-lock me-1"></i>
+            Admin
+          </Link>
+        </div>
       </div>
-    </header>
+    </nav>
   );
 }

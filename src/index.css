@@ -1,25 +1,27 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer utilities {
-  .bg-tech-grid {
-    background-image: radial-gradient(rgba(59, 130, 246, 0.14) 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
+:root {
+  --bs-font-sans-serif: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+body {
+  font-family: var(--bs-font-sans-serif);
 }
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
+
+.cursor-pointer {
+  cursor: pointer;
 }
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
+
+/* Ensure React-controlled Bootstrap modals sit cleanly above AdminLTE header & sidebar */
+.modal-backdrop-react {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  background-color: rgba(0, 0, 0, 0.5);
+  overflow-y: auto;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+
+.event-banner-16x9 {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  object-fit: cover;
 }

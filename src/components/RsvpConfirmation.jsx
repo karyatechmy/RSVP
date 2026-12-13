@@ -1,98 +1,96 @@
-import { CalendarPlus, CheckCircle2, Clock, HelpCircle, MapPin, MessageCircle, RefreshCw, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { buildGoogleCalendarUrl } from '../lib/calendar';
 
 const STATUS_BADGES = {
   GOING: {
-    label: 'Going',
-    icon: CheckCircle2,
-    classes: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    label: 'Hadir (Going)',
+    icon: 'bi-check-circle-fill',
+    badgeClass: 'text-bg-success',
   },
   MAYBE: {
-    label: 'Maybe',
-    icon: HelpCircle,
-    classes: 'bg-amber-50 text-amber-700 border-amber-200',
+    label: 'Mungkin (Maybe)',
+    icon: 'bi-question-circle-fill',
+    badgeClass: 'text-bg-warning',
   },
   NOT_GOING: {
-    label: 'Not Going',
-    icon: XCircle,
-    classes: 'bg-slate-100 text-slate-700 border-slate-200',
+    label: 'Tidak Hadir',
+    icon: 'bi-x-circle-fill',
+    badgeClass: 'text-bg-secondary',
   },
 };
 
 export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onEdit }) {
   const badge = STATUS_BADGES[rsvp.rsvp_status] || STATUS_BADGES.GOING;
-  const BadgeIcon = badge.icon;
   const calendarUrl = buildGoogleCalendarUrl(event);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center space-y-6">
-      <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
-        <CheckCircle2 className="w-8 h-8 text-emerald-600" />
-      </div>
+    <div className="card shadow-sm">
+      <div className="card-body p-4 p-md-5 text-center">
+        <div className="mb-3">
+          <i className="bi bi-check-circle-fill text-success" style={{ fontSize: '3rem' }}></i>
+        </div>
 
-      <div className="space-y-2">
-        <span
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${badge.classes}`}
-        >
-          <BadgeIcon className="w-3.5 h-3.5" />
-          RSVP Status: {badge.label}
+        <span className={`badge ${badge.badgeClass} mb-2 px-3 py-2`}>
+          <i className={`bi ${badge.icon} me-1`}></i>
+          Status RSVP: {badge.label}
         </span>
-        <h2 className="font-display text-2xl font-bold text-slate-900">
-          {updated ? 'Your RSVP has been updated!' : 'You are on the list!'}
+
+        <h2 className="h4 fw-bold mt-2">
+          {updated ? 'RSVP anda telah dikemas kini!' : 'Pendaftaran RSVP anda berjaya!'}
         </h2>
-        <p className="text-sm text-slate-600">
-          Confirmation recorded for <span className="font-semibold text-slate-800">{rsvp.attendee_name}</span> ({rsvp.attendee_email}
+
+        <p className="text-body-secondary small mb-3">
+          Rekod untuk <strong className="text-body">{rsvp.attendee_name}</strong> ({rsvp.attendee_email}
           {rsvp.attendee_phone ? ` • ${rsvp.attendee_phone}` : ''})
         </p>
+
         {waAutoSent && (
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-            <MessageCircle className="w-3.5 h-3.5" />
-            Pengesahan WhatsApp telah dihantar ke {rsvp.attendee_phone}
-          </p>
+          <div className="alert alert-success d-inline-flex align-items-center gap-2 py-1 px-3 small mb-3">
+            <i className="bi bi-whatsapp"></i>
+            <span>Pengesahan WhatsApp telah dihantar ke {rsvp.attendee_phone}</span>
+          </div>
         )}
-      </div>
 
-      <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 text-left space-y-2 text-sm">
-        <p className="font-display font-semibold text-slate-900 text-base">{event.event_name}</p>
-        {(event.event_date || event.event_time) && (
-          <div className="flex items-center gap-2 text-slate-600">
-            <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-            <span>
+        <div className="bg-body-tertiary border rounded p-3 text-start mb-4">
+          <h6 className="fw-bold mb-2">{event.event_name}</h6>
+          {(event.event_date || event.event_time) && (
+            <div className="small text-body-secondary mb-1">
+              <i className="bi bi-clock me-2"></i>
               {event.event_date} {event.event_time ? `• ${event.event_time}` : ''}
-            </span>
-          </div>
-        )}
-        {event.location && (
-          <div className="flex items-center gap-2 text-slate-600">
-            <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-            <span>{event.location}</span>
-          </div>
-        )}
-        {rsvp.notes && (
-          <p className="text-xs text-slate-500 pt-1 border-t border-slate-200">
-            Notes: {rsvp.notes}
-          </p>
-        )}
-      </div>
+            </div>
+          )}
+          {event.location && (
+            <div className="small text-body-secondary mb-1">
+              <i className="bi bi-geo-alt me-2"></i>
+              {event.location}
+            </div>
+          )}
+          {rsvp.notes && (
+            <div className="small text-body-secondary border-top pt-2 mt-2">
+              Nota: {rsvp.notes}
+            </div>
+          )}
+        </div>
 
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-        <a
-          href={calendarUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors"
-        >
-          <CalendarPlus className="w-4 h-4" />
-          Add to Google Calendar
-        </a>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Change RSVP
-        </button>
+        <div className="d-flex flex-wrap justify-content-center gap-2">
+          <a
+            href={calendarUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary"
+          >
+            <i className="bi bi-calendar-plus me-2"></i>
+            Tambah ke Google Calendar
+          </a>
+          <button type="button" onClick={onEdit} className="btn btn-outline-secondary">
+            <i className="bi bi-pencil-square me-2"></i>
+            Ubah RSVP
+          </button>
+          <Link to="/" className="btn btn-outline-dark">
+            <i className="bi bi-grid me-2"></i>
+            Lihat Acara Lain
+          </Link>
+        </div>
       </div>
     </div>
   );

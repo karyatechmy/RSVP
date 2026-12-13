@@ -1,27 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import {
-  AlertCircle,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  HelpCircle,
-  Loader2,
-  Lock,
-  Mail,
-  MapPin,
-  Phone,
-  Users,
-  XCircle,
-} from 'lucide-react';
 import { getEvent, submitRsvp } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
 
 const RSVP_OPTIONS = [
-  { value: 'GOING', label: 'Going', icon: CheckCircle2, activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-700' },
-  { value: 'MAYBE', label: 'Maybe', icon: HelpCircle, activeClass: 'border-amber-500 bg-amber-50 text-amber-700' },
-  { value: 'NOT_GOING', label: 'Not Going', icon: XCircle, activeClass: 'border-slate-500 bg-slate-100 text-slate-800' },
+  { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
+  { value: 'MAYBE', label: 'Mungkin (Maybe)', icon: 'bi-question-circle-fill', btnClass: 'btn-outline-warning', activeClass: 'btn-warning' },
+  { value: 'NOT_GOING', label: 'Tidak Hadir', icon: 'bi-x-circle-fill', btnClass: 'btn-outline-secondary', activeClass: 'btn-secondary' },
 ];
 
 export default function EventPage() {
@@ -32,15 +18,13 @@ export default function EventPage() {
   const [event, setEvent] = useState(null);
   const [counts, setCounts] = useState({ going: 0, maybe: 0, notGoing: 0, total: 0 });
 
-  // Auth state for attendee
-  const [authTab, setAuthTab] = useState('GOOGLE'); // 'GOOGLE' | 'EMAIL'
+  const [authTab, setAuthTab] = useState('GOOGLE');
   const [idToken, setIdToken] = useState('');
   const [googleUser, setGoogleUser] = useState(null);
   const [attendeeName, setAttendeeName] = useState('');
   const [attendeeEmail, setAttendeeEmail] = useState('');
   const [attendeePhone, setAttendeePhone] = useState('');
 
-  // RSVP form state
   const [rsvpStatus, setRsvpStatus] = useState('GOING');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -60,7 +44,7 @@ export default function EventPage() {
         setAuthTab('GOOGLE');
       }
     } catch (err) {
-      setLoadError(err.message || 'Unable to load event');
+      setLoadError(err.message || 'Acara gagal dimuatkan.');
     } finally {
       setLoading(false);
     }
@@ -87,7 +71,7 @@ export default function EventPage() {
       (event.auth_mode === 'BOTH' && authTab === 'GOOGLE');
 
     if (useGoogle && !idToken) {
-      setSubmitError('Please sign in with Google before submitting your RSVP.');
+      setSubmitError('Sila log masuk dengan Google terlebih dahulu sebelum menghantar RSVP.');
       return;
     }
 
@@ -124,7 +108,7 @@ export default function EventPage() {
         waAutoSent: res.waAutoSent,
       });
     } catch (err) {
-      setSubmitError(err.message || 'Failed to submit RSVP');
+      setSubmitError(err.message || 'Gagal menghantar RSVP.');
     } finally {
       setSubmitting(false);
     }
@@ -132,26 +116,29 @@ export default function EventPage() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-20 flex flex-col items-center justify-center text-slate-500 gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-        <p className="text-sm font-medium">Loading event details...</p>
+      <div className="container py-5 text-center text-body-secondary">
+        <div className="spinner-border text-primary mb-2" role="status"></div>
+        <p className="small mb-0">Memuatkan maklumat acara...</p>
       </div>
     );
   }
 
   if (loadError || !event) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16">
-        <div className="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-4 shadow-sm">
-          <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-          <h2 className="font-display text-xl font-bold text-slate-900">Event Unavailable</h2>
-          <p className="text-sm text-slate-600">{loadError || 'Event not found.'}</p>
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium"
-          >
-            Back to Home
-          </Link>
+      <div className="container py-5">
+        <div className="row justify-content-center">
+          <div className="col-md-6">
+            <div className="card border-danger text-center shadow-sm">
+              <div className="card-body p-4">
+                <i className="bi bi-exclamation-circle text-danger fs-1 mb-2 d-block"></i>
+                <h2 className="h5 fw-bold">Acara Tidak Dijumpai</h2>
+                <p className="small text-body-secondary">{loadError || 'Acara tidak wujud.'}</p>
+                <Link to="/" className="btn btn-dark btn-sm">
+                  Kembali ke Laman Utama
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -161,302 +148,267 @@ export default function EventPage() {
   const isFull = event.max_capacity > 0 && counts.going >= event.max_capacity;
 
   return (
-    <div className="bg-tech-grid py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-3xl mx-auto space-y-6">
-        {/* Event Header Card */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          {event.image_url ? (
-            <div className="aspect-video w-full bg-slate-100 overflow-hidden">
+    <div className="container py-4 py-md-5">
+      <div className="row justify-content-center">
+        <div className="col-lg-8">
+          {/* Event Details Card */}
+          <div className="card shadow-sm mb-4 overflow-hidden">
+            {event.image_url && (
               <img
                 src={event.image_url}
                 alt={event.event_name}
-                className="w-full h-full object-cover"
+                className="card-img-top event-banner-16x9"
               />
+            )}
+            <div className="card-body p-4">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="badge text-bg-light border font-monospace">#{event.event_id}</span>
+                <span className={`badge ${isClosed ? 'text-bg-danger' : 'text-bg-success'}`}>
+                  {isClosed ? 'RSVP Ditutup' : 'Dibuka untuk RSVP'}
+                </span>
+              </div>
+
+              <h1 className="h3 fw-bold mb-3">{event.event_name}</h1>
+
+              <div className="row g-2 small text-body-secondary mb-3">
+                {event.event_date && (
+                  <div className="col-sm-6">
+                    <i className="bi bi-calendar3 text-primary me-2"></i>
+                    {event.event_date}
+                  </div>
+                )}
+                {event.event_time && (
+                  <div className="col-sm-6">
+                    <i className="bi bi-clock text-primary me-2"></i>
+                    {event.event_time}
+                  </div>
+                )}
+                {event.location && (
+                  <div className="col-12">
+                    <i className="bi bi-geo-alt text-primary me-2"></i>
+                    {event.location}
+                  </div>
+                )}
+              </div>
+
+              {event.description && (
+                <p className="small text-body-secondary border-top pt-3 mb-3" style={{ whiteSpace: 'pre-line' }}>
+                  {event.description}
+                </p>
+              )}
+
+              <div className="d-flex flex-wrap gap-3 border-top pt-3 small">
+                <span className="fw-semibold text-success">
+                  <i className="bi bi-people-fill me-1"></i>
+                  {counts.going} Hadir
+                  {event.max_capacity > 0 ? ` / ${event.max_capacity} maks` : ''}
+                </span>
+                <span className="text-warning-emphasis">{counts.maybe} Mungkin</span>
+                <span className="text-body-secondary">{counts.notGoing} Tidak Hadir</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Confirmation or RSVP Form */}
+          {confirmation ? (
+            <RsvpConfirmation
+              event={event}
+              rsvp={confirmation.rsvp}
+              updated={confirmation.updated}
+              waAutoSent={confirmation.waAutoSent}
+              onEdit={() => setConfirmation(null)}
+            />
+          ) : isClosed ? (
+            <div className="card shadow-sm text-center">
+              <div className="card-body p-5">
+                <i className="bi bi-lock-fill fs-1 text-body-secondary mb-2 d-block"></i>
+                <h2 className="h5 fw-bold">Acara ini tidak lagi menerima RSVP</h2>
+                <p className="small text-body-secondary mb-0">
+                  Sila hubungi penganjur acara sekiranya anda perlu membuat perubahan.
+                </p>
+              </div>
             </div>
           ) : (
-            <div className="h-2 bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500" />
-          )}
-
-          <div className="p-6 sm:p-8 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono bg-slate-100 text-slate-600">
-                #{event.event_id}
-              </span>
-              <span
-                className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
-                  isClosed
-                    ? 'bg-red-50 text-red-700 border border-red-200'
-                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                }`}
-              >
-                {isClosed ? 'RSVPs Closed' : 'Open for RSVP'}
-              </span>
-            </div>
-
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {event.event_name}
-            </h1>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-600">
-              {event.event_date && (
-                <div className="flex items-center gap-2.5">
-                  <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{event.event_date}</span>
-                </div>
-              )}
-              {event.event_time && (
-                <div className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{event.event_time}</span>
-                </div>
-              )}
-              {event.location && (
-                <div className="flex items-center gap-2.5 sm:col-span-2">
-                  <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{event.location}</span>
-                </div>
-              )}
-            </div>
-
-            {event.description && (
-              <p className="text-sm text-slate-600 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-100">
-                {event.description}
-              </p>
-            )}
-
-            {/* Live Headcount Bar */}
-            <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-slate-100 text-xs sm:text-sm">
-              <div className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                <Users className="w-4 h-4 text-emerald-600" />
-                <span>{counts.going} Going</span>
-                {event.max_capacity > 0 && (
-                  <span className="text-slate-400">/ {event.max_capacity} max</span>
+            <form onSubmit={handleSubmit} className="card shadow-sm">
+              <div className="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h2 className="h5 fw-bold mb-0">Hantar Pengesahan RSVP</h2>
+                {isFull && (
+                  <span className="badge text-bg-warning">
+                    Kapasiti Penuh ({event.max_capacity})
+                  </span>
                 )}
               </div>
-              <span className="text-slate-300">•</span>
-              <span className="text-slate-600">{counts.maybe} Maybe</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-slate-500">{counts.notGoing} Not Going</span>
-            </div>
-          </div>
-        </div>
 
-        {/* Confirmation Screen or RSVP Form */}
-        {confirmation ? (
-          <RsvpConfirmation
-            event={event}
-            rsvp={confirmation.rsvp}
-            updated={confirmation.updated}
-            waAutoSent={confirmation.waAutoSent}
-            onEdit={() => setConfirmation(null)}
-          />
-        ) : isClosed ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 shadow-sm">
-            <Lock className="w-8 h-8 text-slate-400 mx-auto" />
-            <h2 className="font-display text-lg font-bold text-slate-900">
-              This event is no longer accepting RSVPs
-            </h2>
-            <p className="text-sm text-slate-500">
-              Contact the event organizer if you need to make changes.
-            </p>
-          </div>
-        ) : (
-          <form
-            onSubmit={handleSubmit}
-            className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-bold text-slate-900">Submit Your RSVP</h2>
-              {isFull && (
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                  Capacity Reached ({event.max_capacity})
-                </span>
-              )}
-            </div>
+              <div className="card-body p-4">
+                {submitError && (
+                  <div className="alert alert-danger d-flex align-items-start gap-2 small">
+                    <i className="bi bi-exclamation-circle-fill mt-1"></i>
+                    <span>{submitError}</span>
+                  </div>
+                )}
 
-            {submitError && (
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{submitError}</span>
-              </div>
-            )}
+                {event.auth_mode === 'BOTH' && (
+                  <ul className="nav nav-pills nav-fill bg-body-tertiary p-1 rounded mb-3">
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab('GOOGLE')}
+                        className={`nav-link btn-sm ${authTab === 'GOOGLE' ? 'active' : ''}`}
+                      >
+                        Log Masuk Google
+                      </button>
+                    </li>
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab('EMAIL')}
+                        className={`nav-link btn-sm ${authTab === 'EMAIL' ? 'active' : ''}`}
+                      >
+                        RSVP dengan Emel
+                      </button>
+                    </li>
+                  </ul>
+                )}
 
-            {/* Auth Mode Switcher if BOTH */}
-            {event.auth_mode === 'BOTH' && (
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('GOOGLE')}
-                  className={`py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                    authTab === 'GOOGLE'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Continue with Google
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('EMAIL')}
-                  className={`py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                    authTab === 'EMAIL'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  RSVP with Email
-                </button>
-              </div>
-            )}
-
-            {/* Google SSO Section */}
-            {(event.auth_mode === 'SSO_ONLY' ||
-              (event.auth_mode === 'BOTH' && authTab === 'GOOGLE')) && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                {googleUser ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      {googleUser.picture && (
-                        <img
-                          src={googleUser.picture}
-                          alt={googleUser.name}
-                          className="w-10 h-10 rounded-full border border-slate-200"
-                        />
-                      )}
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">{googleUser.name}</p>
-                        <p className="text-xs text-slate-500">{googleUser.email}</p>
+                {(event.auth_mode === 'SSO_ONLY' ||
+                  (event.auth_mode === 'BOTH' && authTab === 'GOOGLE')) && (
+                  <div className="p-3 bg-body-tertiary border rounded mb-3">
+                    {googleUser ? (
+                      <div className="d-flex justify-content-between align-items-center gap-2">
+                        <div className="d-flex align-items-center gap-2">
+                          {googleUser.picture && (
+                            <img
+                              src={googleUser.picture}
+                              alt={googleUser.name}
+                              className="rounded-circle border"
+                              width="40"
+                              height="40"
+                            />
+                          )}
+                          <div>
+                            <div className="fw-semibold small">{googleUser.name}</div>
+                            <div className="text-body-secondary small">{googleUser.email}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIdToken('');
+                            setGoogleUser(null);
+                          }}
+                          className="btn btn-link btn-sm text-decoration-none"
+                        >
+                          Tukar akaun
+                        </button>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIdToken('');
-                        setGoogleUser(null);
-                      }}
-                      className="text-xs font-medium text-blue-600 hover:underline"
-                    >
-                      Switch account
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-slate-600">
-                      Sign in with Google to verify your identity:
-                    </p>
-                    <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+                    ) : (
+                      <div>
+                        <p className="small text-body-secondary mb-2">
+                          Log masuk dengan akaun Google untuk mengesahkan identiti anda:
+                        </p>
+                        <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* Email Guest Form */}
-            {(event.auth_mode === 'EMAIL_ONLY' ||
-              (event.auth_mode === 'BOTH' && authTab === 'EMAIL')) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Full Name <span className="text-red-500">*</span>
+                {(event.auth_mode === 'EMAIL_ONLY' ||
+                  (event.auth_mode === 'BOTH' && authTab === 'EMAIL')) && (
+                  <div className="row g-3 mb-3">
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">
+                        Nama Penuh <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        className="form-control"
+                        value={attendeeName}
+                        onChange={(e) => setAttendeeName(e.target.value)}
+                        placeholder="cth: Aina Syafiqah"
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">
+                        Alamat Emel <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        className="form-control"
+                        value={attendeeEmail}
+                        onChange={(e) => setAttendeeEmail(e.target.value)}
+                        placeholder="aina@gmail.com"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">
+                    No. Telefon (WhatsApp) <span className="text-danger">*</span>
                   </label>
                   <input
-                    type="text"
+                    type="tel"
                     required
-                    value={attendeeName}
-                    onChange={(e) => setAttendeeName(e.target.value)}
-                    placeholder="e.g. Aina Syafiqah"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    className="form-control font-monospace"
+                    value={attendeePhone}
+                    onChange={(e) => setAttendeePhone(e.target.value)}
+                    placeholder="01212345678"
                   />
+                  <div className="form-text">Format: 01212345678</div>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Email Address <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                    <input
-                      type="email"
-                      required
-                      value={attendeeEmail}
-                      onChange={(e) => setAttendeeEmail(e.target.value)}
-                      placeholder="aina@example.com"
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-                    />
+
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Adakah anda akan hadir?</label>
+                  <div className="row g-2">
+                    {RSVP_OPTIONS.map((opt) => {
+                      const selected = rsvpStatus === opt.value;
+                      return (
+                        <div key={opt.value} className="col-4">
+                          <button
+                            type="button"
+                            onClick={() => setRsvpStatus(opt.value)}
+                            className={`btn w-100 btn-sm py-2 ${
+                              selected ? opt.activeClass : opt.btnClass
+                            }`}
+                          >
+                            <i className={`bi ${opt.icon} me-1`}></i>
+                            {opt.label}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
+
+                <div className="mb-4">
+                  <label className="form-label small fw-semibold">
+                    Keperluan Makanan / Nota <span className="text-body-secondary fw-normal">(pilihan)</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    className="form-control"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Vegetarian, akses kerusi roda, atau soalan untuk penganjur..."
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn btn-primary w-100 fw-semibold"
+                >
+                  {submitting && (
+                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                  )}
+                  Sahkan RSVP
+                </button>
               </div>
-            )}
-
-            {/* Phone Number (WhatsApp) */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                No. Telefon (WhatsApp) <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="tel"
-                  required
-                  value={attendeePhone}
-                  onChange={(e) => setAttendeePhone(e.target.value)}
-                  placeholder="01212345678"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono"
-                />
-              </div>
-              <p className="text-xs text-slate-500 mt-1">Format: 01212345678</p>
-            </div>
-
-            {/* Attendance Status */}
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-slate-700">
-                Will you attend?
-              </label>
-              <div className="grid grid-cols-3 gap-3">
-                {RSVP_OPTIONS.map((opt) => {
-                  const Icon = opt.icon;
-                  const selected = rsvpStatus === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setRsvpStatus(opt.value)}
-                      className={`flex flex-col sm:flex-row items-center justify-center gap-2 py-3 px-3 rounded-xl border-2 text-xs sm:text-sm font-semibold transition-all ${
-                        selected
-                          ? opt.activeClass
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Notes / Dietary */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Dietary Requirements or Notes <span className="text-xs text-slate-400">(optional)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Vegetarian, wheelchair access, or questions for the host..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-sm shadow-sm transition-colors"
-            >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              Confirm RSVP
-            </button>
-          </form>
-        )}
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

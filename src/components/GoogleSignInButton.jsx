@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { config } from '../lib/config';
 import { decodeJwtPayload } from '../lib/calendar';
-import { AlertCircle } from 'lucide-react';
 
 /**
  * Renders the official Google Identity Services Sign-In button.
@@ -13,7 +12,7 @@ export default function GoogleSignInButton({ onSuccess, text = 'continue_with', 
 
   useEffect(() => {
     if (!config.googleClientId) {
-      setError('Google Client ID is not configured (VITE_GOOGLE_CLIENT_ID).');
+      setError('Google Client ID belum dikonfigurasi (VITE_GOOGLE_CLIENT_ID).');
       return;
     }
 
@@ -49,7 +48,7 @@ export default function GoogleSignInButton({ onSuccess, text = 'continue_with', 
       if (attempts < 30) {
         setTimeout(tryInit, 150);
       } else {
-        setError('Unable to load Google Sign-In script. Check your network or ad blocker.');
+        setError('Skrip Google Sign-In gagal dimuatkan. Sila semak sambungan internet atau ad blocker.');
       }
     }
 
@@ -61,12 +60,12 @@ export default function GoogleSignInButton({ onSuccess, text = 'continue_with', 
 
   if (error) {
     return (
-      <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        <AlertCircle className="w-4 h-4 shrink-0" />
+      <div className="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 small mb-0">
+        <i className="bi bi-exclamation-triangle-fill"></i>
         <span>{error}</span>
       </div>
     );
   }
 
-  return <div ref={containerRef} className="inline-flex min-h-[44px] items-center" />;
+  return <div ref={containerRef} className="d-inline-flex align-items-center" style={{ minHeight: 44 }} />;
 }
