@@ -6,7 +6,7 @@ import {
   adminGetRsvps,
   adminUpdateEvent,
 } from '../lib/api';
-import { buildPublicEventUrl } from '../lib/calendar';
+import { buildPublicEventUrl, formatEventSchedule } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import CreateEventModal from '../components/CreateEventModal';
 import AttendeeListModal from '../components/AttendeeListModal';
@@ -730,8 +730,7 @@ export default function AdminPage() {
 
                                 <td>
                                   <div>
-                                    {ev.event_date || '—'}
-                                    {ev.event_time ? ` • ${ev.event_time}` : ''}
+                                    {formatEventSchedule(ev) || '—'}
                                   </div>
                                   <div
                                     className="text-body-secondary text-truncate"

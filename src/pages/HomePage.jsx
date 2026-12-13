@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
-import { slugifyEventId } from '../lib/calendar';
+import { formatEventSchedule, slugifyEventId } from '../lib/calendar';
 
 export default function HomePage() {
   const [eventSlug, setEventSlug] = useState('');
@@ -154,7 +154,7 @@ export default function HomePage() {
                     {ev.event_date && (
                       <div>
                         <i className="bi bi-calendar3 me-1"></i>
-                        {ev.event_date} {ev.event_time ? `• ${ev.event_time}` : ''}
+                        {formatEventSchedule(ev)}
                       </div>
                     )}
                     {ev.location && (

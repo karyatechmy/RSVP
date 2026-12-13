@@ -34,6 +34,25 @@ export function buildPublicEventUrl(eventId) {
   return `${base}#/event/${encodeURIComponent(eventId)}`;
 }
 
+export function formatEventSchedule(event) {
+  if (!event || !event.event_date) return '';
+  const startDate = event.event_date;
+  const endDate = event.event_end_date;
+  const startTime = event.event_time;
+  const endTime = event.event_end_time;
+
+  if (endDate && endDate !== startDate) {
+    const startPart = `${startDate}${startTime ? ` (${startTime})` : ''}`;
+    const endPart = `${endDate}${endTime ? ` (${endTime})` : ''}`;
+    return `${startPart} → ${endPart}`;
+  }
+
+  let timePart = '';
+  if (startTime && endTime) timePart = ` • ${startTime} - ${endTime}`;
+  else if (startTime) timePart = ` • ${startTime}`;
+  return `${startDate}${timePart}`;
+}
+
 /**
  * Generates an "Add to Google Calendar" URL from event metadata.
  */
@@ -44,15 +63,23 @@ export function buildGoogleCalendarUrl(event) {
 
   let datesParam = '';
   if (event.event_date) {
-    const dateClean = event.event_date.replace(/-/g, '');
+    const startClean = event.event_date.replace(/-/g, '');
+    const endClean = (event.event_end_date || event.event_date).replace(/-/g, '');
     if (event.event_time && /^\d{2}:\d{2}/.test(event.event_time)) {
       const [hh, mm] = event.event_time.split(':').map((n) => parseInt(n, 10));
       const startHour = String(hh).padStart(2, '0');
       const startMin = String(mm).padStart(2, '0');
-      const endHour = String((hh + 2) % 24).padStart(2, '0');
-      datesParam = `&dates=${dateClean}T${startHour}${startMin}00/${dateClean}T${endHour}${startMin}00`;
+
+      let endHour = String((hh + 2) % 24).padStart(2, '0');
+      let endMin = startMin;
+      if (event.event_end_time && /^\d{2}:\d{2}/.test(event.event_end_time)) {
+        const [ehh, emm] = event.event_end_time.split(':').map((n) => parseInt(n, 10));
+        endHour = String(ehh).padStart(2, '0');
+        endMin = String(emm).padStart(2, '0');
+      }
+      datesParam = `&dates=${startClean}T${startHour}${startMin}00/${endClean}T${endHour}${endMin}00`;
     } else {
-      datesParam = `&dates=${dateClean}/${dateClean}`;
+      datesParam = `&dates=${startClean}/${endClean}`;
     }
   }
 

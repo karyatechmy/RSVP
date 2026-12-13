@@ -28,7 +28,9 @@ var HEADERS = {
     'event_id',
     'event_name',
     'event_date',
+    'event_end_date',
     'event_time',
+    'event_end_time',
     'location',
     'maps_url',
     'description',
@@ -207,7 +209,9 @@ function handleListPublicEvents_(ss) {
       event_id: id,
       event_name: String(ev.event_name || ''),
       event_date: formatSheetDate_(ev.event_date),
+      event_end_date: formatSheetDate_(ev.event_end_date),
       event_time: formatSheetTime_(ev.event_time),
+      event_end_time: formatSheetTime_(ev.event_end_time),
       location: String(ev.location || ''),
       maps_url: String(ev.maps_url || ''),
       description: String(ev.description || ''),
@@ -247,7 +251,9 @@ function handleGetEvent_(ss, eventId) {
       event_id: String(eventRow.event_id),
       event_name: String(eventRow.event_name),
       event_date: formatSheetDate_(eventRow.event_date),
+      event_end_date: formatSheetDate_(eventRow.event_end_date),
       event_time: formatSheetTime_(eventRow.event_time),
+      event_end_time: formatSheetTime_(eventRow.event_end_time),
       location: String(eventRow.location || ''),
       maps_url: String(eventRow.maps_url || ''),
       description: String(eventRow.description || ''),
@@ -451,7 +457,9 @@ function handleAdminGetDashboard_(ss, body) {
       event_id: id,
       event_name: String(ev.event_name || ''),
       event_date: formatSheetDate_(ev.event_date),
+      event_end_date: formatSheetDate_(ev.event_end_date),
       event_time: formatSheetTime_(ev.event_time),
+      event_end_time: formatSheetTime_(ev.event_end_time),
       location: String(ev.location || ''),
       maps_url: String(ev.maps_url || ''),
       description: String(ev.description || ''),
@@ -550,7 +558,9 @@ function handleAdminCreateEvent_(ss, body) {
     event_id: eventId,
     event_name: eventName,
     event_date: String(payload.event_date || '').trim(),
+    event_end_date: String(payload.event_end_date || '').trim(),
     event_time: String(payload.event_time || '').trim(),
+    event_end_time: String(payload.event_end_time || '').trim(),
     location: String(payload.location || '').trim(),
     maps_url: mapsUrl,
     description: String(payload.description || '').trim(),
@@ -639,7 +649,9 @@ function handleAdminUpdateEvent_(ss, body) {
   var editableFields = [
     'event_name',
     'event_date',
+    'event_end_date',
     'event_time',
+    'event_end_time',
     'location',
     'maps_url',
     'description',
@@ -1361,40 +1373,63 @@ function sendWasaplaMessage_(phone, message) {
   return parsed;
 }
 
+function formatEventScheduleText_(eventRow) {
+  var startDate = formatSheetDate_(eventRow.event_date);
+  var endDate = formatSheetDate_(eventRow.event_end_date);
+  var startTime = formatSheetTime_(eventRow.event_time);
+  var endTime = formatSheetTime_(eventRow.event_end_time);
+
+  if (!startDate) return '';
+  if (endDate && endDate !== startDate) {
+    var s = startDate + (startTime ? ' (' + startTime + ')' : '');
+    var e = endDate + (endTime ? ' (' + endTime + ')' : '');
+    return s + ' - ' + e;
+  }
+  var timePart = '';
+  if (startTime && endTime) timePart = ' • ' + startTime + ' - ' + endTime;
+  else if (startTime) timePart = ' • ' + startTime;
+  return startDate + timePart;
+}
+
 function buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus) {
-  var dateStr = formatSheetDate_(eventRow.event_date);
-  var timeStr = formatSheetTime_(eventRow.event_time);
+  var scheduleStr = formatEventScheduleText_(eventRow);
   var lines = [
     'Hai ' + attendeeName + '! Terima kasih atas RSVP anda.',
     '',
     'Acara: ' + eventRow.event_name,
     'Status: ' + rsvpStatus,
   ];
-  if (dateStr) lines.push('Tarikh: ' + dateStr + (timeStr ? ' • ' + timeStr : ''));
+  if (scheduleStr) lines.push('Tarikh: ' + scheduleStr);
   if (eventRow.location) lines.push('Lokasi: ' + eventRow.location);
   return lines.join('\n');
 }
 
 function buildSelectedMessage_(eventRow, attendeeName) {
-  var dateStr = formatSheetDate_(eventRow.event_date);
-  var timeStr = formatSheetTime_(eventRow.event_time);
+  var scheduleStr = formatEventScheduleText_(eventRow);
   var lines = [
     'Tahniah ' + attendeeName + '! Penyertaan anda telah *TERPILIH* untuk:',
     '',
     '*' + eventRow.event_name + '*',
   ];
-  if (dateStr) lines.push('Tarikh: ' + dateStr + (timeStr ? ' • ' + timeStr : ''));
+  if (scheduleStr) lines.push('Tarikh: ' + scheduleStr);
   if (eventRow.location) lines.push('Lokasi: ' + eventRow.location);
   lines.push('', 'Jumpa anda di sana!');
   return lines.join('\n');
 }
 
 function applyMessageTemplate_(template, eventRow, attendeeName, rsvpStatus) {
+  var startTime = formatSheetTime_(eventRow.event_time);
+  var endTime = formatSheetTime_(eventRow.event_end_time);
+  var timeDisplay = startTime && endTime ? startTime + ' - ' + endTime : startTime;
+  var startDate = formatSheetDate_(eventRow.event_date);
+  var endDate = formatSheetDate_(eventRow.event_end_date);
+  var dateDisplay = endDate && endDate !== startDate ? startDate + ' - ' + endDate : startDate;
+
   return template
     .replace(/\{name\}/gi, attendeeName)
     .replace(/\{event\}/gi, String(eventRow.event_name || ''))
-    .replace(/\{date\}/gi, formatSheetDate_(eventRow.event_date))
-    .replace(/\{time\}/gi, formatSheetTime_(eventRow.event_time))
+    .replace(/\{date\}/gi, dateDisplay)
+    .replace(/\{time\}/gi, timeDisplay)
     .replace(/\{location\}/gi, String(eventRow.location || ''))
     .replace(/\{status\}/gi, rsvpStatus);
 }
