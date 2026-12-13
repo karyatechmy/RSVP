@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { buildGoogleCalendarUrl } from '../lib/calendar';
+import { buildGoogleCalendarUrl, formatEventSchedule } from '../lib/calendar';
 
 const STATUS_BADGES = {
   GOING: {
@@ -56,7 +56,7 @@ export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onE
           {(event.event_date || event.event_time) && (
             <div className="small text-body-secondary mb-1">
               <i className="bi bi-clock me-2"></i>
-              {event.event_date} {event.event_time ? `• ${event.event_time}` : ''}
+              {formatEventSchedule(event) || event.event_time}
             </div>
           )}
           {event.location && (

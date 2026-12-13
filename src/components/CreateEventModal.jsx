@@ -12,8 +12,13 @@ export default function CreateEventModal({
   const [eventName, setEventName] = useState(initialEvent?.event_name || '');
   const [eventId, setEventId] = useState(initialEvent?.event_id || '');
   const [slugEdited, setSlugEdited] = useState(isEdit);
+  const [isMultiDay, setIsMultiDay] = useState(
+    Boolean(initialEvent?.event_end_date && initialEvent.event_end_date !== initialEvent.event_date)
+  );
   const [eventDate, setEventDate] = useState(initialEvent?.event_date || '');
+  const [eventEndDate, setEventEndDate] = useState(initialEvent?.event_end_date || '');
   const [eventTime, setEventTime] = useState(initialEvent?.event_time || '');
+  const [eventEndTime, setEventEndTime] = useState(initialEvent?.event_end_time || '');
   const [location, setLocation] = useState(initialEvent?.location || '');
   const [mapsUrl, setMapsUrl] = useState(initialEvent?.maps_url || '');
   const [imageUrl, setImageUrl] = useState(initialEvent?.image_url || '');
@@ -50,12 +55,18 @@ export default function CreateEventModal({
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (isMultiDay && eventDate && eventEndDate && eventEndDate < eventDate) {
+      setError('Tarikh tamat tidak boleh lebih awal daripada tarikh mula.');
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = {
         event_name: eventName.trim(),
         event_date: eventDate,
+        event_end_date: isMultiDay ? eventEndDate : '',
         event_time: eventTime,
+        event_end_time: eventEndTime,
         location: location.trim(),
         maps_url: mapsUrl.trim(),
         image_url: imageUrl.trim(),
@@ -132,26 +143,99 @@ export default function CreateEventModal({
               </div>
             </div>
 
-            <div className="row g-3 mb-3">
-              <div className="col-sm-6">
-                <label className="form-label small fw-semibold">Tarikh</label>
-                <input
-                  type="date"
-                  className="form-control"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                />
-              </div>
-              <div className="col-sm-6">
-                <label className="form-label small fw-semibold">Masa</label>
-                <input
-                  type="time"
-                  className="form-control"
-                  value={eventTime}
-                  onChange={(e) => setEventTime(e.target.value)}
-                />
+            <div className="mb-3">
+              <label className="form-label small fw-semibold d-block">Tempoh Acara</label>
+              <div className="btn-group btn-group-sm" role="group">
+                <button
+                  type="button"
+                  onClick={() => setIsMultiDay(false)}
+                  className={`btn ${!isMultiDay ? 'btn-primary' : 'btn-outline-secondary'}`}
+                >
+                  <i className="bi bi-calendar-event me-1"></i>
+                  1 Hari
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMultiDay(true)}
+                  className={`btn ${isMultiDay ? 'btn-primary' : 'btn-outline-secondary'}`}
+                >
+                  <i className="bi bi-calendar-range me-1"></i>
+                  Lebih Sehari
+                </button>
               </div>
             </div>
+
+            {!isMultiDay ? (
+              <div className="row g-3 mb-3">
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">Tarikh</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">Masa Mula</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={eventTime}
+                    onChange={(e) => setEventTime(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-4">
+                  <label className="form-label small fw-semibold">Masa Tamat</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={eventEndTime}
+                    onChange={(e) => setEventEndTime(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="row g-3 mb-3">
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Tarikh Mula</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Masa Mula</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={eventTime}
+                    onChange={(e) => setEventTime(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Tarikh Tamat</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    min={eventDate || undefined}
+                    value={eventEndDate}
+                    onChange={(e) => setEventEndDate(e.target.value)}
+                  />
+                </div>
+                <div className="col-sm-6">
+                  <label className="form-label small fw-semibold">Masa Tamat</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={eventEndTime}
+                    onChange={(e) => setEventEndTime(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="mb-3">
               <label className="form-label small fw-semibold">Lokasi / Pautan</label>

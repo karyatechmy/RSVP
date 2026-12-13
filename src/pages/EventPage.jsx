@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getEvent, submitRsvp } from '../lib/api';
+import { formatEventSchedule } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
 import AttendeeAvatarStack from '../components/AttendeeAvatarStack';
@@ -178,15 +179,9 @@ export default function EventPage() {
 
               <div className="row g-2 small text-body-secondary mb-3">
                 {event.event_date && (
-                  <div className="col-sm-6">
+                  <div className="col-12">
                     <i className="bi bi-calendar3 text-primary me-2"></i>
-                    {event.event_date}
-                  </div>
-                )}
-                {event.event_time && (
-                  <div className="col-sm-6">
-                    <i className="bi bi-clock text-primary me-2"></i>
-                    {event.event_time}
+                    {formatEventSchedule(event)}
                   </div>
                 )}
                 {(event.location || event.maps_url) && (
