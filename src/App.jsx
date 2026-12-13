@@ -39,16 +39,16 @@ function AppLayout() {
   return (
     <div className="min-vh-100 d-flex flex-column bg-body-tertiary">
       <Navbar />
-      <main className="flex-grow-1">
+      <main className="flex-grow-1 pb-5">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/event/:eventId" element={<EventPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <footer className="border-top bg-white py-3 text-center small text-body-secondary">
+      <footer className="fixed-bottom border-top bg-white py-3 text-center small text-body-secondary">
         <div className="container">
-          Sistem RSVP Pelbagai Acara &bull; Powered by Google Sheets &amp; Apps Script
+          Sistem RSVP Pelbagai Acara &bull; Powered by Serverless
         </div>
       </footer>
     </div>
