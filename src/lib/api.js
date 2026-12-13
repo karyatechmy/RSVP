@@ -95,3 +95,11 @@ export function adminAddAdmin(idToken, email) {
 export function adminRemoveAdmin(idToken, email) {
   return postAction('adminRemoveAdmin', { idToken, email });
 }
+
+export function adminAddSpeaker(idToken, speaker) {
+  return postAction('adminAddSpeaker', { idToken, speaker });
+}
+
+export function adminRemoveSpeaker(idToken, speakerId) {
+  return postAction('adminRemoveSpeaker', { idToken, speakerId });
+}
