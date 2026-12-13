@@ -52,6 +52,7 @@ export default function AttendeeListModal({
       const successMap = {};
       let okCount = 0;
       let failCount = 0;
+      let firstError = '';
 
       for (const item of results) {
         if (item.ok) {
@@ -59,6 +60,9 @@ export default function AttendeeListModal({
           successMap[item.rsvp_id] = item.wa_sent_at;
         } else {
           failCount += 1;
+          if (!firstError && item.error) {
+            firstError = item.error;
+          }
         }
       }
 
@@ -71,7 +75,9 @@ export default function AttendeeListModal({
       }
 
       setSendFeedback(
-        `Selesai: ${okCount} berjaya dihantar${failCount > 0 ? `, ${failCount} gagal` : ''}.`
+        `Selesai: ${okCount} berjaya dihantar${
+          failCount > 0 ? `, ${failCount} gagal${firstError ? ` (${firstError})` : ''}` : ''
+        }.`
       );
       if (targetIds.length > 1 && failCount === 0) {
         setSelectedIds([]);
