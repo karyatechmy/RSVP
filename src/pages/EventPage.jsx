@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { getEvent, submitRsvp } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
+import AttendeeAvatarStack from '../components/AttendeeAvatarStack';
 
 const RSVP_OPTIONS = [
   { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
@@ -17,6 +18,7 @@ export default function EventPage() {
   const [loadError, setLoadError] = useState('');
   const [event, setEvent] = useState(null);
   const [counts, setCounts] = useState({ going: 0, maybe: 0, notGoing: 0, total: 0 });
+  const [attendeesPreview, setAttendeesPreview] = useState([]);
 
   const [authTab, setAuthTab] = useState('GOOGLE');
   const [idToken, setIdToken] = useState('');
@@ -38,6 +40,7 @@ export default function EventPage() {
       const res = await getEvent(eventId);
       setEvent(res.event);
       setCounts(res.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
+      setAttendeesPreview(res.attendeesPreview || []);
       if (res.event?.auth_mode === 'EMAIL_ONLY') {
         setAuthTab('EMAIL');
       } else {
@@ -101,6 +104,9 @@ export default function EventPage() {
       const res = await submitRsvp(payload);
       if (res.counts) {
         setCounts(res.counts);
+      }
+      if (res.attendeesPreview) {
+        setAttendeesPreview(res.attendeesPreview);
       }
       setConfirmation({
         rsvp: res.rsvp,
@@ -183,10 +189,21 @@ export default function EventPage() {
                     {event.event_time}
                   </div>
                 )}
-                {event.location && (
-                  <div className="col-12">
-                    <i className="bi bi-geo-alt text-primary me-2"></i>
-                    {event.location}
+                {(event.location || event.maps_url) && (
+                  <div className="col-12 d-flex flex-wrap align-items-center gap-2">
+                    <i className="bi bi-geo-alt text-primary"></i>
+                    {event.location && <span>{event.location}</span>}
+                    {event.maps_url && (
+                      <a
+                        href={event.maps_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-outline-danger btn-sm py-0 px-2"
+                      >
+                        <i className="bi bi-map me-1"></i>
+                        Buka di Google Maps
+                      </a>
+                    )}
                   </div>
                 )}
               </div>
@@ -195,6 +212,51 @@ export default function EventPage() {
                 <p className="small text-body-secondary border-top pt-3 mb-3" style={{ whiteSpace: 'pre-line' }}>
                   {event.description}
                 </p>
+              )}
+
+              {event.speakers && event.speakers.length > 0 && (
+                <div className="border-top pt-3 mb-3">
+                  <h2 className="h6 fw-bold mb-2">
+                    <i className="bi bi-mic-fill text-primary me-1"></i>
+                    Kehadiran / Speaker
+                  </h2>
+                  <div className="row g-2">
+                    {event.speakers.map((sp) => (
+                      <div key={sp.speaker_id} className="col-sm-6">
+                        <div className="d-flex align-items-center gap-3 p-2 border rounded bg-body-tertiary h-100">
+                          {sp.image_url ? (
+                            <img
+                              src={sp.image_url}
+                              alt={sp.name}
+                              className="rounded-circle border object-fit-cover flex-shrink-0"
+                              style={{ width: 52, height: 52 }}
+                            />
+                          ) : (
+                            <span
+                              className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                              style={{ width: 52, height: 52 }}
+                            >
+                              {sp.name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="fw-bold small">{sp.name}</div>
+                            {sp.title && (
+                              <div className="text-primary small" style={{ fontSize: '0.75rem' }}>
+                                {sp.title}
+                              </div>
+                            )}
+                            {sp.bio && (
+                              <div className="text-body-secondary small text-truncate" title={sp.bio}>
+                                {sp.bio}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               <div className="d-flex flex-wrap gap-3 border-top pt-3 small">
@@ -206,6 +268,12 @@ export default function EventPage() {
                 <span className="text-warning-emphasis">{counts.maybe} Mungkin</span>
                 <span className="text-body-secondary">{counts.notGoing} Tidak Hadir</span>
               </div>
+
+              {attendeesPreview.length > 0 && (
+                <div className="border-top pt-3 mt-3">
+                  <AttendeeAvatarStack attendees={attendeesPreview} maxVisible={12} />
+                </div>
+              )}
             </div>
           </div>
 

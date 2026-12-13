@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { exportRsvpsToCsv } from '../lib/calendar';
 import { adminSendWasapla } from '../lib/api';
+import { AttendeeAvatar } from './AttendeeAvatarStack';
 
 const DEFAULT_SELECTED_TEMPLATE =
   'Tahniah {name}! Penyertaan anda telah *TERPILIH* untuk *{event}*.\nTarikh: {date} • {time}\nLokasi: {location}\n\nJumpa anda di sana!';
@@ -231,7 +232,22 @@ export default function AttendeeListModal({
                               aria-label={`Pilih ${r.attendee_name}`}
                             />
                           </td>
-                          <td className="fw-semibold">{r.attendee_name}</td>
+                          <td className="fw-semibold">
+                            <div className="d-flex align-items-center gap-2">
+                              <AttendeeAvatar
+                                attendee={{
+                                  name: r.attendee_name,
+                                  picture: r.auth_method === 'GOOGLE_SSO' ? r.attendee_picture : '',
+                                  initial: (r.attendee_name || r.attendee_email || '?')
+                                    .charAt(0)
+                                    .toUpperCase(),
+                                  auth_method: r.auth_method,
+                                }}
+                                size={28}
+                              />
+                              <span>{r.attendee_name}</span>
+                            </div>
+                          </td>
                           <td className="font-monospace">{r.attendee_phone || '—'}</td>
                           <td>{r.attendee_email}</td>
                           <td>

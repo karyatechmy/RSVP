@@ -19,6 +19,7 @@ var SHEET_NAMES = {
   ADMINS: 'Admins',
   EVENTS: 'Events',
   RSVPS: 'RSVPs',
+  SPEAKERS: 'Speakers',
 };
 
 var HEADERS = {
@@ -29,6 +30,7 @@ var HEADERS = {
     'event_date',
     'event_time',
     'location',
+    'maps_url',
     'description',
     'auth_mode',
     'max_capacity',
@@ -37,6 +39,7 @@ var HEADERS = {
     'created_at',
     'image_url',
     'auto_reply_wa',
+    'speakers',
   ],
   RSVPs: [
     'rsvp_id',
@@ -44,12 +47,14 @@ var HEADERS = {
     'attendee_name',
     'attendee_email',
     'attendee_phone',
+    'attendee_picture',
     'auth_method',
     'rsvp_status',
     'notes',
     'updated_at',
     'wa_sent_at',
   ],
+  Speakers: ['speaker_id', 'name', 'title', 'bio', 'image_url', 'created_by', 'created_at'],
 };
 
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
@@ -160,6 +165,16 @@ function doPost(e) {
           return handleAdminRemoveAdmin_(ss, body);
         }));
 
+      case 'adminAddSpeaker':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminAddSpeaker_(ss, body);
+        }));
+
+      case 'adminRemoveSpeaker':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminRemoveSpeaker_(ss, body);
+        }));
+
       default:
         return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });
     }
@@ -175,6 +190,7 @@ function doPost(e) {
 function handleListPublicEvents_(ss) {
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var speakersData = getSpeakersMap_(ss);
 
   var countsByEvent = buildRsvpCountsMap_(rsvps);
   var list = [];
@@ -193,11 +209,13 @@ function handleListPublicEvents_(ss) {
       event_date: formatSheetDate_(ev.event_date),
       event_time: formatSheetTime_(ev.event_time),
       location: String(ev.location || ''),
+      maps_url: String(ev.maps_url || ''),
       description: String(ev.description || ''),
       auth_mode: String(ev.auth_mode || 'BOTH'),
       max_capacity: Number(ev.max_capacity || 0),
       status: 'ACTIVE',
       image_url: String(ev.image_url || ''),
+      speakers: resolveEventSpeakers_(ev.speakers, speakersData.map),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
     });
   }
@@ -220,6 +238,8 @@ function handleGetEvent_(ss, eventId) {
   }
 
   var counts = getEventRsvpCounts_(ss, eventId);
+  var speakersData = getSpeakersMap_(ss);
+  var attendeesPreview = getEventAttendeesPreview_(ss, eventId);
 
   return {
     ok: true,
@@ -229,14 +249,17 @@ function handleGetEvent_(ss, eventId) {
       event_date: formatSheetDate_(eventRow.event_date),
       event_time: formatSheetTime_(eventRow.event_time),
       location: String(eventRow.location || ''),
+      maps_url: String(eventRow.maps_url || ''),
       description: String(eventRow.description || ''),
       auth_mode: String(eventRow.auth_mode || 'BOTH'),
       max_capacity: Number(eventRow.max_capacity || 0),
       status: String(eventRow.status || 'ACTIVE'),
       image_url: String(eventRow.image_url || ''),
       auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
+      speakers: resolveEventSpeakers_(eventRow.speakers, speakersData.map),
     },
     counts: counts,
+    attendeesPreview: attendeesPreview,
   };
 }
 
@@ -277,6 +300,7 @@ function handleSubmitRsvp_(ss, body) {
   var authMode = String(eventRow.auth_mode || 'BOTH').toUpperCase();
   var attendeeName = '';
   var attendeeEmail = '';
+  var attendeePicture = '';
   var authMethod = '';
 
   if (body.idToken) {
@@ -286,6 +310,7 @@ function handleSubmitRsvp_(ss, body) {
     var verifiedUser = verifyGoogleIdToken_(body.idToken);
     attendeeEmail = verifiedUser.email.toLowerCase();
     attendeeName = String(body.attendeeName || verifiedUser.name || attendeeEmail.split('@')[0]).trim();
+    attendeePicture = String(verifiedUser.picture || '');
     authMethod = 'GOOGLE_SSO';
   } else {
     if (authMode === 'SSO_ONLY') {
@@ -362,6 +387,7 @@ function handleSubmitRsvp_(ss, body) {
     attendee_name: attendeeName,
     attendee_email: attendeeEmail,
     attendee_phone: attendeePhone,
+    attendee_picture: attendeePicture,
     auth_method: authMethod,
     rsvp_status: rsvpStatus,
     notes: notes,
@@ -380,6 +406,7 @@ function handleSubmitRsvp_(ss, body) {
   }
 
   var updatedCounts = getEventRsvpCounts_(ss, eventId);
+  var updatedPreview = getEventAttendeesPreview_(ss, eventId);
 
   return {
     ok: true,
@@ -388,6 +415,7 @@ function handleSubmitRsvp_(ss, body) {
     waError: waError || undefined,
     rsvp: rowObj,
     counts: updatedCounts,
+    attendeesPreview: updatedPreview,
   };
 }
 
@@ -402,6 +430,7 @@ function handleAdminGetDashboard_(ss, body) {
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
   var countsByEvent = buildRsvpCountsMap_(allRsvps);
+  var speakersData = getSpeakersMap_(ss);
 
   // RBAC: SUPER_ADMIN sees all events; ADMIN only sees events they created
   var visibleEvents = [];
@@ -424,6 +453,7 @@ function handleAdminGetDashboard_(ss, body) {
       event_date: formatSheetDate_(ev.event_date),
       event_time: formatSheetTime_(ev.event_time),
       location: String(ev.location || ''),
+      maps_url: String(ev.maps_url || ''),
       description: String(ev.description || ''),
       auth_mode: String(ev.auth_mode || 'BOTH'),
       max_capacity: Number(ev.max_capacity || 0),
@@ -432,6 +462,8 @@ function handleAdminGetDashboard_(ss, body) {
       created_at: String(ev.created_at || ''),
       image_url: String(ev.image_url || ''),
       auto_reply_wa: parseBool_(ev.auto_reply_wa),
+      speaker_ids: parseSpeakerIds_(ev.speakers),
+      speakers: resolveEventSpeakers_(ev.speakers, speakersData.map),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
     };
 
@@ -455,6 +487,7 @@ function handleAdminGetDashboard_(ss, body) {
     ok: true,
     admin: admin,
     events: visibleEvents,
+    speakers: speakersData.list,
     analytics: analytics,
     spreadsheetUrl: isSuperAdmin ? ss.getUrl() : '',
     wasaplaConfigured: hasWasaplaConfig_(),
@@ -506,7 +539,9 @@ function handleAdminCreateEvent_(ss, body) {
 
   var maxCapacity = Math.max(0, parseInt(payload.max_capacity, 10) || 0);
   var imageUrl = String(payload.image_url || '').trim();
+  var mapsUrl = String(payload.maps_url || '').trim();
   var autoReplyWa = parseBool_(payload.auto_reply_wa);
+  var speakerIds = parseSpeakerIds_(payload.speakers);
   var nowIso = new Date().toISOString();
 
   var eventSheet = ss.getSheetByName(SHEET_NAMES.EVENTS);
@@ -517,6 +552,7 @@ function handleAdminCreateEvent_(ss, body) {
     event_date: String(payload.event_date || '').trim(),
     event_time: String(payload.event_time || '').trim(),
     location: String(payload.location || '').trim(),
+    maps_url: mapsUrl,
     description: String(payload.description || '').trim(),
     auth_mode: authMode,
     max_capacity: maxCapacity,
@@ -525,6 +561,7 @@ function handleAdminCreateEvent_(ss, body) {
     created_at: nowIso,
     image_url: imageUrl,
     auto_reply_wa: autoReplyWa ? 'TRUE' : 'FALSE',
+    speakers: JSON.stringify(speakerIds),
   };
 
   var rowValues = headers.map(function (h) {
@@ -595,17 +632,23 @@ function handleAdminUpdateEvent_(ss, body) {
     updates.auto_reply_wa = parseBool_(updates.auto_reply_wa) ? 'TRUE' : 'FALSE';
   }
 
+  if (updates.speakers !== undefined) {
+    updates.speakers = JSON.stringify(parseSpeakerIds_(updates.speakers));
+  }
+
   var editableFields = [
     'event_name',
     'event_date',
     'event_time',
     'location',
+    'maps_url',
     'description',
     'auth_mode',
     'max_capacity',
     'status',
     'image_url',
     'auto_reply_wa',
+    'speakers',
   ];
 
   for (var i = 0; i < editableFields.length; i++) {
@@ -646,6 +689,7 @@ function handleAdminGetRsvps_(ss, body) {
         attendee_name: String(rsvps[i].attendee_name),
         attendee_email: String(rsvps[i].attendee_email),
         attendee_phone: String(rsvps[i].attendee_phone || ''),
+        attendee_picture: String(rsvps[i].attendee_picture || ''),
         auth_method: String(rsvps[i].auth_method),
         rsvp_status: String(rsvps[i].rsvp_status),
         notes: String(rsvps[i].notes || ''),
@@ -811,6 +855,159 @@ function handleAdminRemoveAdmin_(ss, body) {
     ok: true,
     admins: buildAdminsDirectory_(ss, allEvents, countsByEvent),
   };
+}
+
+function handleAdminAddSpeaker_(ss, body) {
+  var superAdmin = requireSuperAdmin_(ss, body.idToken);
+  var payload = body.speaker || {};
+
+  var name = String(payload.name || '').trim();
+  if (!name) {
+    return { ok: false, error: 'Nama Speaker / Tetamu diperlukan.' };
+  }
+
+  var title = String(payload.title || '').trim();
+  var bio = String(payload.bio || '').trim().slice(0, 500);
+  var imageUrl = String(payload.image_url || '').trim();
+
+  var rawSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  var speakerId = (rawSlug || 'speaker') + '-' + Utilities.getUuid().slice(0, 6);
+  var nowIso = new Date().toISOString();
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
+  var headers = sheet.getDataRange().getValues()[0];
+  var obj = {
+    speaker_id: speakerId,
+    name: name,
+    title: title,
+    bio: bio,
+    image_url: imageUrl,
+    created_by: superAdmin.email,
+    created_at: nowIso,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+
+  return {
+    ok: true,
+    speakers: getSpeakersMap_(ss).list,
+  };
+}
+
+function handleAdminRemoveSpeaker_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var speakerId = String(body.speakerId || '').trim();
+  if (!speakerId) {
+    return { ok: false, error: 'speakerId diperlukan.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
+  var data = sheet.getDataRange().getValues();
+  var colIdx = indexMap_(data[0]);
+  var deleted = false;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colIdx.speaker_id] || '').trim() === speakerId) {
+      sheet.deleteRow(r + 1);
+      deleted = true;
+      break;
+    }
+  }
+
+  if (!deleted) {
+    return { ok: false, error: 'Speaker tidak dijumpai.' };
+  }
+
+  return {
+    ok: true,
+    speakers: getSpeakersMap_(ss).list,
+  };
+}
+
+function getSpeakersMap_(ss) {
+  var rows = getSheetObjects_(ss, SHEET_NAMES.SPEAKERS);
+  var list = [];
+  var map = {};
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var row = rows[i];
+    var id = String(row.speaker_id || '').trim();
+    if (!id) continue;
+    var item = {
+      speaker_id: id,
+      name: String(row.name || ''),
+      title: String(row.title || ''),
+      bio: String(row.bio || ''),
+      image_url: String(row.image_url || ''),
+      created_by: String(row.created_by || ''),
+      created_at: String(row.created_at || ''),
+    };
+    list.push(item);
+    map[id] = item;
+  }
+  return { list: list, map: map };
+}
+
+function parseSpeakerIds_(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  }
+  var str = String(raw).trim();
+  if (!str) return [];
+  if (str.charAt(0) === '[') {
+    try {
+      var arr = JSON.parse(str);
+      if (Array.isArray(arr)) {
+        return arr.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+      }
+    } catch (e) {}
+  }
+  return str.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+function resolveEventSpeakers_(raw, speakersMap) {
+  var ids = parseSpeakerIds_(raw);
+  var result = [];
+  for (var i = 0; i < ids.length; i++) {
+    if (speakersMap[ids[i]]) {
+      result.push(speakersMap[ids[i]]);
+    }
+  }
+  return result;
+}
+
+function getEventAttendeesPreview_(ss, eventId) {
+  var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var list = [];
+  for (var i = 0; i < rsvps.length; i++) {
+    var r = rsvps[i];
+    if (String(r.event_id || '').trim() !== eventId) continue;
+    if (String(r.rsvp_status || '').toUpperCase() !== 'GOING') continue;
+
+    var name = String(r.attendee_name || '').trim();
+    var email = String(r.attendee_email || '').trim();
+    var initial = (name || email || '?').charAt(0).toUpperCase();
+    var authMethod = String(r.auth_method || '');
+    var picture = authMethod === 'GOOGLE_SSO' ? String(r.attendee_picture || '').trim() : '';
+
+    list.push({
+      name: name || 'Peserta',
+      picture: picture,
+      initial: initial,
+      auth_method: authMethod,
+      updated_at: String(r.updated_at || ''),
+    });
+  }
+
+  // Latest RSVP first (yang terkini di depan)
+  list.sort(function (a, b) {
+    return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+  });
+
+  return list;
 }
 
 /* ============================================================================
@@ -1299,7 +1496,7 @@ function getSpreadsheet_() {
 }
 
 function ensureDatabaseReady_(ss) {
-  var tabNames = [SHEET_NAMES.ADMINS, SHEET_NAMES.EVENTS, SHEET_NAMES.RSVPS];
+  var tabNames = [SHEET_NAMES.ADMINS, SHEET_NAMES.EVENTS, SHEET_NAMES.RSVPS, SHEET_NAMES.SPEAKERS];
   for (var i = 0; i < tabNames.length; i++) {
     var name = tabNames[i];
     var sheet = ss.getSheetByName(name);

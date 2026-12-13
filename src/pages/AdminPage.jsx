@@ -13,6 +13,7 @@ import AttendeeListModal from '../components/AttendeeListModal';
 import AnalyticsCharts from '../components/AnalyticsCharts';
 import AdminManagementPanel from '../components/AdminManagementPanel';
 import UserParticipationPanel from '../components/UserParticipationPanel';
+import SpeakersPanel from '../components/SpeakersPanel';
 
 const SESSION_KEY = 'rsvp_admin_token';
 
@@ -70,6 +71,7 @@ export default function AdminPage() {
   const [analytics, setAnalytics] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [users, setUsers] = useState([]);
+  const [speakers, setSpeakers] = useState([]);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
   const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
   const [backendOutdated, setBackendOutdated] = useState(false);
@@ -113,11 +115,14 @@ export default function AdminPage() {
       setAnalytics(res.analytics || buildFallbackAnalytics(visibleEvents));
       setAdmins(res.admins || []);
       setUsers(res.users || []);
+      setSpeakers(res.speakers || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
       setBackendOutdated(!hasNewBackend);
       if (role !== 'SUPER_ADMIN') {
-        setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
+        setActiveTab((prev) =>
+          prev === 'admins' || prev === 'users' || prev === 'speakers' ? 'dashboard' : prev
+        );
       }
     } catch (err) {
       setError(err.message || 'Pengesahan gagal.');
@@ -126,6 +131,7 @@ export default function AdminPage() {
       setAnalytics(null);
       setAdmins([]);
       setUsers([]);
+      setSpeakers([]);
       sessionStorage.removeItem(SESSION_KEY);
       setIdToken('');
     } finally {
@@ -152,6 +158,7 @@ export default function AdminPage() {
     setAnalytics(null);
     setAdmins([]);
     setUsers([]);
+    setSpeakers([]);
     setError('');
     setActiveTab('dashboard');
   }
@@ -293,7 +300,9 @@ export default function AdminPage() {
         ? 'Pengurusan Acara'
         : activeTab === 'users'
           ? 'Peserta & Pelbagai Acara'
-          : 'Pengurusan Admin';
+          : activeTab === 'speakers'
+            ? 'Speaker / Tetamu'
+            : 'Pengurusan Admin';
 
   return (
     <div
@@ -426,6 +435,21 @@ export default function AdminPage() {
                         <p>
                           Peserta &amp; Acara
                           <span className="nav-badge badge text-bg-info">{users.length}</span>
+                        </p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('speakers')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'speakers' ? 'active' : ''
+                          }`}
+                      >
+                        <i className="nav-icon bi bi-mic"></i>
+                        <p>
+                          Speaker / Tetamu
+                          <span className="nav-badge badge text-bg-success">{speakers.length}</span>
                         </p>
                       </button>
                     </li>
@@ -685,6 +709,16 @@ export default function AdminPage() {
                                     <code className="text-body-secondary">{ev.event_id}</code>
                                   </div>
                                   <div className="fw-bold">{ev.event_name}</div>
+                                  {ev.speakers && ev.speakers.length > 0 && (
+                                    <div className="d-flex flex-wrap gap-1 mt-1">
+                                      {ev.speakers.map((sp) => (
+                                        <span key={sp.speaker_id} className="badge text-bg-light border">
+                                          <i className="bi bi-mic me-1"></i>
+                                          {sp.name}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
                                 </td>
 
                                 <td>
@@ -698,6 +732,16 @@ export default function AdminPage() {
                                   >
                                     {ev.location || '—'}
                                   </div>
+                                  {ev.maps_url && (
+                                    <a
+                                      href={ev.maps_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="small text-danger text-decoration-none"
+                                    >
+                                      <i className="bi bi-geo-alt-fill me-1"></i>Maps
+                                    </a>
+                                  )}
                                 </td>
 
                                 {isSuperAdmin && (
@@ -812,7 +856,16 @@ export default function AdminPage() {
                 <UserParticipationPanel users={users} analytics={analytics} />
               )}
 
-              {/* TAB 4: SUPER_ADMIN ADMIN MANAGEMENT */}
+              {/* TAB 4: SUPER_ADMIN SPEAKERS */}
+              {activeTab === 'speakers' && isSuperAdmin && (
+                <SpeakersPanel
+                  idToken={idToken}
+                  speakers={speakers}
+                  onSpeakersUpdated={(updated) => setSpeakers(updated)}
+                />
+              )}
+
+              {/* TAB 5: SUPER_ADMIN ADMIN MANAGEMENT */}
               {activeTab === 'admins' && isSuperAdmin && (
                 <AdminManagementPanel
                   idToken={idToken}
@@ -844,6 +897,7 @@ export default function AdminPage() {
 
       {showCreateModal && (
         <CreateEventModal
+          speakers={speakers}
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateEvent}
         />

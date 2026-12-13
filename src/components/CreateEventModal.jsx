@@ -1,21 +1,29 @@
 import { useState } from 'react';
 import { slugifyEventId } from '../lib/calendar';
 
-export default function CreateEventModal({ onClose, onCreate }) {
+export default function CreateEventModal({ speakers = [], onClose, onCreate }) {
   const [eventName, setEventName] = useState('');
   const [eventId, setEventId] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
   const [eventDate, setEventDate] = useState('');
   const [eventTime, setEventTime] = useState('');
   const [location, setLocation] = useState('');
+  const [mapsUrl, setMapsUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
+  const [selectedSpeakers, setSelectedSpeakers] = useState([]);
   const [authMode, setAuthMode] = useState('BOTH');
   const [maxCapacity, setMaxCapacity] = useState('0');
   const [status, setStatus] = useState('ACTIVE');
   const [autoReplyWa, setAutoReplyWa] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  function toggleSpeaker(speakerId) {
+    setSelectedSpeakers((prev) =>
+      prev.includes(speakerId) ? prev.filter((id) => id !== speakerId) : [...prev, speakerId]
+    );
+  }
 
   function handleNameChange(val) {
     setEventName(val);
@@ -35,8 +43,10 @@ export default function CreateEventModal({ onClose, onCreate }) {
         event_date: eventDate,
         event_time: eventTime,
         location: location.trim(),
+        maps_url: mapsUrl.trim(),
         image_url: imageUrl.trim(),
         description: description.trim(),
+        speakers: selectedSpeakers,
         auth_mode: authMode,
         max_capacity: Number(maxCapacity) || 0,
         status,
@@ -128,8 +138,76 @@ export default function CreateEventModal({ onClose, onCreate }) {
                   className="form-control"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="cth: Auditorium Yayasan Pahang atau URL Google Meet"
+                  placeholder="cth: Kompleks Yayasan Pahang, Kuantan, Pahang"
                 />
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  Pautan Google Maps <span className="text-body-secondary fw-normal">(pilihan)</span>
+                </label>
+                <div className="input-group">
+                  <span className="input-group-text">
+                    <i className="bi bi-geo-alt-fill text-danger"></i>
+                  </span>
+                  <input
+                    type="url"
+                    className="form-control"
+                    value={mapsUrl}
+                    onChange={(e) => setMapsUrl(e.target.value)}
+                    placeholder="https://maps.google.com/?q=Kompleks+Yayasan+Pahang,Kuantan,Pahang"
+                  />
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  Kehadiran / Speaker <span className="text-body-secondary fw-normal">(pilihan)</span>
+                </label>
+                {speakers.length === 0 ? (
+                  <div className="form-text">
+                    Tiada Speaker didaftarkan lagi. SUPER_ADMIN boleh menambah Speaker di menu{' '}
+                    <strong>Speaker / Tetamu</strong>.
+                  </div>
+                ) : (
+                  <div className="border rounded p-2 bg-body-tertiary" style={{ maxHeight: 160, overflowY: 'auto' }}>
+                    {speakers.map((sp) => {
+                      const checked = selectedSpeakers.includes(sp.speaker_id);
+                      return (
+                        <label
+                          key={sp.speaker_id}
+                          className="d-flex align-items-center gap-2 p-1 rounded cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            className="form-check-input mt-0"
+                            checked={checked}
+                            onChange={() => toggleSpeaker(sp.speaker_id)}
+                          />
+                          {sp.image_url ? (
+                            <img
+                              src={sp.image_url}
+                              alt={sp.name}
+                              className="rounded-circle object-fit-cover border"
+                              style={{ width: 28, height: 28 }}
+                            />
+                          ) : (
+                            <span
+                              className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold"
+                              style={{ width: 28, height: 28, fontSize: 11 }}
+                            >
+                              {sp.name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <span className="small">
+                            <strong>{sp.name}</strong>
+                            {sp.title ? <span className="text-body-secondary"> — {sp.title}</span> : null}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="mb-3">
