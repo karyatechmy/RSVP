@@ -38,13 +38,24 @@ export default function HomePage() {
           </p>
 
           {(!hasApiConfig() || !hasGoogleConfig()) && (
-            <div className="max-w-xl mx-auto bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left text-xs sm:text-sm text-amber-800">
-              <p className="font-semibold mb-1">Environment configuration incomplete</p>
+            <div className="max-w-xl mx-auto bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left text-xs sm:text-sm text-amber-800 space-y-1">
+              <p className="font-semibold">Backend / Auth Secret Not Configured</p>
               <p>
-                Set <code className="font-mono bg-amber-100 px-1 rounded">VITE_API_BASE_URL</code>{' '}
-                and <code className="font-mono bg-amber-100 px-1 rounded">VITE_GOOGLE_CLIENT_ID</code>{' '}
-                in GitHub Repository Secrets (or <code className="font-mono bg-amber-100 px-1 rounded">.env.local</code> for local dev).
+                Missing GitHub Repository Secret{!hasApiConfig() && !hasGoogleConfig() ? 's' : ''}:{' '}
+                {!hasApiConfig() && (
+                  <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">VITE_API_BASE_URL</code>
+                )}
+                {!hasApiConfig() && !hasGoogleConfig() && ' and '}
+                {!hasGoogleConfig() && (
+                  <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">VITE_GOOGLE_CLIENT_ID</code>
+                )}
+                .
               </p>
+              {!hasApiConfig() && (
+                <p className="text-xs text-amber-700">
+                  Deploy <code className="font-mono">backend/Code.gs</code> as a Google Apps Script Web App and save its URL as <code className="font-mono">VITE_API_BASE_URL</code> in GitHub Actions Secrets, then re-run the deploy workflow.
+                </p>
+              )}
             </div>
           )}
 
