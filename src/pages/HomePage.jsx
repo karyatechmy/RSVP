@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { formatEventSchedule, slugifyEventId } from '../lib/calendar';
+import { applyHomeSeo } from '../lib/seo';
 
 const PUBLIC_EVENTS_CACHE_KEY = 'rsvp_public_events_v1';
 
@@ -52,6 +53,10 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    applyHomeSeo(events);
+  }, [events]);
 
   function handleLookup(e) {
     e.preventDefault();
@@ -148,6 +153,7 @@ export default function HomePage() {
                   <img
                     src={ev.image_url}
                     alt={ev.event_name}
+                    loading="lazy"
                     className="card-img-top event-banner-16x9"
                   />
                 )}

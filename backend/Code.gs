@@ -162,40 +162,55 @@ function setupDatabase() {
  * - ?action=listPublicEvents
  */
 function doGet(e) {
+  var params = (e && e.parameter) || {};
+  var cb = params.callback || '';
   try {
-    var params = (e && e.parameter) || {};
     var action = params.action || 'health';
 
     if (action === 'health') {
-      return jsonResponse_({ ok: true, service: 'Multi-Event RSVP SaaS API', timestamp: new Date().toISOString() });
+      return jsonResponse_({ ok: true, service: 'Multi-Event RSVP SaaS API', timestamp: new Date().toISOString() }, cb);
     }
 
     var ss = getSpreadsheet_();
     ensureDatabaseReady_(ss);
 
-    if (action === 'getEvent') {
+    if (action === 'getEvent' || action === 'apiEvent') {
       var eventId = (params.eventId || '').trim();
       if (!eventId) {
-        return jsonResponse_({ ok: false, error: 'Missing required parameter: eventId' });
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: eventId' }, cb);
       }
-      return jsonResponse_(handleGetEvent_(ss, eventId));
+      return jsonResponse_(handleGetEvent_(ss, eventId), cb);
     }
 
-    if (action === 'listPublicEvents') {
-      return jsonResponse_(handleListPublicEvents_(ss));
+    if (action === 'listPublicEvents' || action === 'apiEvents') {
+      var limit = parseInt(params.limit, 10) || 0;
+      return jsonResponse_(handleListPublicEvents_(ss, limit), cb);
+    }
+
+    if (action === 'apiSpeakers') {
+      var speakerId = (params.speakerId || '').trim();
+      return jsonResponse_(handleApiSpeakers_(ss, speakerId), cb);
+    }
+
+    if (action === 'apiProfile') {
+      var userId = (params.userId || '').trim();
+      if (!userId) {
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: userId' }, cb);
+      }
+      return jsonResponse_(handleApiPublicProfile_(ss, userId), cb);
     }
 
     if (action === 'getSpeakerInvite') {
       var inviteToken = (params.token || '').trim();
       if (!inviteToken) {
-        return jsonResponse_({ ok: false, error: 'Missing required parameter: token' });
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: token' }, cb);
       }
-      return jsonResponse_(handleGetSpeakerInvite_(ss, inviteToken));
+      return jsonResponse_(handleGetSpeakerInvite_(ss, inviteToken), cb);
     }
 
-    return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action });
+    return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action }, cb);
   } catch (err) {
-    return jsonResponse_({ ok: false, error: err.message || 'Internal server error' });
+    return jsonResponse_({ ok: false, error: err.message || 'Internal server error' }, cb);
   }
 }
 
@@ -347,12 +362,16 @@ function doPost(e) {
  * Public Handlers
  * ========================================================================== */
 
-function handleListPublicEvents_(ss) {
+function handleListPublicEvents_(ss, limit) {
   var cache = CacheService.getScriptCache();
   var cached = cache.get('public_events_v1');
   if (cached) {
     try {
-      return JSON.parse(cached);
+      var parsed = JSON.parse(cached);
+      if (limit > 0 && parsed.events) {
+        parsed.events = parsed.events.slice(0, limit);
+      }
+      return parsed;
     } catch (e) {}
   }
 
@@ -392,9 +411,67 @@ function handleListPublicEvents_(ss) {
 
   var result = { ok: true, events: list };
   try {
-    cache.put('public_events_v1', JSON.stringify(result), 60);
+    cache.put('public_events_v1', JSON.stringify(result), 180);
   } catch (e) {}
+  if (limit > 0) {
+    return { ok: true, events: list.slice(0, limit) };
+  }
   return result;
+}
+
+function handleApiSpeakers_(ss, speakerId) {
+  var speakersData = getSpeakersMap_(ss);
+  if (speakerId) {
+    var sp = speakersData.map[speakerId];
+    if (!sp) {
+      return { ok: false, error: 'Speaker not found' };
+    }
+    return {
+      ok: true,
+      speaker: sanitizePublicSpeaker_(sp),
+    };
+  }
+  return {
+    ok: true,
+    speakers: speakersData.list.map(sanitizePublicSpeaker_),
+  };
+}
+
+function sanitizePublicSpeaker_(sp) {
+  return {
+    speaker_id: sp.speaker_id,
+    name: sp.name,
+    title: sp.title,
+    bio: sp.bio,
+    image_url: sp.image_url,
+    speaker_type: sp.speaker_type,
+    presentation_title: sp.presentation_title,
+    presentation_description: sp.presentation_description,
+    presentation_slide_url: sp.presentation_slide_url,
+    presentation_video_url: sp.presentation_video_url,
+    poster_url: sp.poster_url,
+  };
+}
+
+function handleApiPublicProfile_(ss, userId) {
+  var users = getSheetObjects_(ss, SHEET_NAMES.USERS);
+  for (var i = 0; i < users.length; i++) {
+    if (String(users[i].user_id || '').trim() === userId) {
+      return {
+        ok: true,
+        profile: {
+          user_id: String(users[i].user_id || ''),
+          name: String(users[i].name || ''),
+          organization: String(users[i].organization || ''),
+          job_title: String(users[i].job_title || ''),
+          picture: String(users[i].picture || ''),
+          bio: String(users[i].bio || ''),
+          total_points: Number(users[i].total_points || 0),
+        },
+      };
+    }
+  }
+  return { ok: false, error: 'Profile not found' };
 }
 
 function handleGetEvent_(ss, eventId) {
@@ -452,7 +529,7 @@ function handleGetEvent_(ss, eventId) {
   };
 
   try {
-    cache.put(cacheKey, JSON.stringify(result), 60);
+    cache.put(cacheKey, JSON.stringify(result), 180);
   } catch (e) {}
   return result;
 }
@@ -1611,6 +1688,14 @@ function getSpeakerInvitesForAdmin_(ss, admin) {
 }
 
 function getSpeakersMap_(ss) {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('speakers_map_v1');
+  if (cached) {
+    try {
+      return JSON.parse(cached);
+    } catch (e) {}
+  }
+
   var rows = getSheetObjects_(ss, SHEET_NAMES.SPEAKERS);
   var list = [];
   var map = {};
@@ -1638,7 +1723,11 @@ function getSpeakersMap_(ss) {
     list.push(item);
     map[id] = item;
   }
-  return { list: list, map: map };
+  var res = { list: list, map: map };
+  try {
+    cache.put('speakers_map_v1', JSON.stringify(res), 300);
+  } catch (e) {}
+  return res;
 }
 
 function parseSpeakerIds_(raw) {
@@ -2307,7 +2396,7 @@ function getSpreadsheet_() {
 function invalidatePublicCache_(eventId) {
   try {
     var cache = CacheService.getScriptCache();
-    var keys = ['public_events_v1'];
+    var keys = ['public_events_v1', 'speakers_map_v1'];
     if (eventId) {
       keys.push('event_' + String(eventId).slice(0, 120));
     }
@@ -2422,9 +2511,15 @@ function withLock_(fn) {
   }
 }
 
-function jsonResponse_(obj) {
+function jsonResponse_(obj, callback) {
+  var json = JSON.stringify(obj);
+  if (callback && /^[a-zA-Z_$][0-9a-zA-Z_$.]*$/.test(String(callback))) {
+    return ContentService
+      .createTextOutput(callback + '(' + json + ');')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
   return ContentService
-    .createTextOutput(JSON.stringify(obj))
+    .createTextOutput(json)
     .setMimeType(ContentService.MimeType.JSON);
 }
 

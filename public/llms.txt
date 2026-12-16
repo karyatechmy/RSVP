@@ -1,0 +1,18 @@
+# RSVP Portal — Multi-Event Registration & Speaker Platform
+
+> Portal pendaftaran acara (RSVP), maklumat penceramah, lokasi Google Maps, dan pengesahan kehadiran digital.
+
+## Overview
+- Platform ini membolehkan penganjur menerbitkan acara awam, berkongsi pautan Google Maps, menyenaraikan penceramah/tetamu khas berserta bahan pembentangan (Google Slides, Video, Poster), dan menerima pengesahan RSVP peserta.
+- Peserta boleh mengesahkan kehadiran melalui Google SSO atau emel serta menambah acara terus ke Google Calendar.
+
+## Public Routes
+- `/`: Senarai acara aktif yang dibuka untuk RSVP dan carian ID acara.
+- `/#/event/<event_id>`: Halaman maklumat penuh acara (tarikh, masa, lokasi, Google Maps, penceramah, dan borang RSVP).
+
+## Public Read-Only JSON API (Google Apps Script)
+External websites can consume public data via HTTP GET against the deployed API base URL:
+- `GET ?action=apiEvents` (or `?action=apiEvents&limit=10`): Returns active public events with banners, maps links, speakers, and RSVP counts.
+- `GET ?action=apiEvent&eventId=<slug>`: Returns full metadata, speakers, and headcount for a single published event.
+- `GET ?action=apiSpeakers` (or `?action=apiSpeakers&speakerId=<id>`): Returns public speaker profiles, photos, and presentation links.
+- `GET ?action=apiProfile&userId=<user_id>`: Returns public-safe participant profile (name, organization, job title, picture, bio, total points; excludes private email and phone).

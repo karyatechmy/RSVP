@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { adminPreviewEvent, getEvent, submitRsvp } from '../lib/api';
 import { decodeJwtPayload, formatEventSchedule } from '../lib/calendar';
+import { applyEventSeo } from '../lib/seo';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
 import AttendeeAvatarStack from '../components/AttendeeAvatarStack';
-import { USER_SESSION_KEY } from './LoginPage';
+import { USER_SESSION_KEY } from '../lib/config';
 
 const RSVP_OPTIONS = [
   { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
@@ -113,6 +114,12 @@ export default function EventPage() {
   useEffect(() => {
     fetchEvent();
   }, [fetchEvent]);
+
+  useEffect(() => {
+    if (event && event.status !== 'DRAFT') {
+      applyEventSeo(event);
+    }
+  }, [event]);
 
   const handleGoogleSuccess = useCallback((credential, profile) => {
     sessionStorage.setItem(USER_SESSION_KEY, credential);
