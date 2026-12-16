@@ -1,3 +1,5 @@
+const SITE_URL = 'https://karyatechmy.github.io/RSVP/';
+
 function setMetaTag(attr, key, content) {
   if (!content) return;
   let el = document.querySelector(`meta[${attr}="${key}"]`);
@@ -7,6 +9,16 @@ function setMetaTag(attr, key, content) {
     document.head.appendChild(el);
   }
   el.setAttribute('content', content);
+}
+
+function setCanonical(url) {
+  let link = document.querySelector('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', url);
 }
 
 function setJsonLd(id, data) {
@@ -48,25 +60,51 @@ export const HOME_FAQS = [
 ];
 
 export function applyHomeSeo(events = []) {
-  const title = 'RSVP Portal — Senarai Acara & Pendaftaran Kehadiran';
+  const title = 'RSVP Portal Malaysia — Pengurusan Acara & Kehadiran';
   const desc =
-    'Portal pendaftaran acara dan pengesahan kehadiran (RSVP) dalam talian di Malaysia. Semak jadual acara, penceramah, lokasi Google Maps, dan daftar kehadiran dengan mudah.';
+    'Portal pendaftaran acara (RSVP) dalam talian di Malaysia. Semak jadual, penceramah, lokasi Google Maps dan daftar kehadiran.';
 
   document.title = title;
+  setCanonical(SITE_URL);
   setMetaTag('name', 'description', desc);
+  setMetaTag('property', 'og:url', SITE_URL);
   setMetaTag('property', 'og:title', title);
   setMetaTag('property', 'og:description', desc);
   setMetaTag('property', 'og:type', 'website');
+  setMetaTag('property', 'og:image', `${SITE_URL}og-image.png`);
   setMetaTag('name', 'twitter:title', title);
   setMetaTag('name', 'twitter:description', desc);
+  setMetaTag('name', 'twitter:image', `${SITE_URL}og-image.png`);
 
   const graph = [
     {
       '@type': 'Organization',
+      '@id': `${SITE_URL}#organization`,
       name: 'RSVP Portal Malaysia',
+      url: SITE_URL,
+      logo: `${SITE_URL}apple-touch-icon.png`,
       description:
         'Platform pengurusan pendaftaran pelbagai acara (Multi-Event RSVP), jemputan penceramah, kod QR kehadiran, dan notifikasi WhatsApp automatik di Malaysia.',
       areaServed: 'Malaysia',
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}#website`,
+      url: SITE_URL,
+      name: 'RSVP Portal Malaysia',
+      inLanguage: 'ms-MY',
+      publisher: { '@id': `${SITE_URL}#organization` },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'Utama',
+          item: SITE_URL,
+        },
+      ],
     },
     {
       '@type': 'FAQPage',
@@ -89,7 +127,7 @@ export function applyHomeSeo(events = []) {
       itemListElement: events.slice(0, 20).map((ev, idx) => ({
         '@type': 'ListItem',
         position: idx + 1,
-        url: `${window.location.origin}${window.location.pathname}#/event/${encodeURIComponent(ev.event_id)}`,
+        url: `${SITE_URL}#/event/${encodeURIComponent(ev.event_id)}`,
         name: ev.event_name,
       })),
     });
@@ -103,58 +141,64 @@ export function applyHomeSeo(events = []) {
 
 export function applyEventSeo(event) {
   if (!event) return;
-  const title = `${event.event_name} — RSVP Portal`;
-  const desc =
-    (event.description || '').slice(0, 155) ||
+  const eventUrl = `${SITE_URL}#/event/${encodeURIComponent(event.event_id)}`;
+  const title = `${event.event_name} — RSVP Portal Malaysia`;
+  const rawDesc =
+    event.description ||
     `Sertai ${event.event_name}${event.event_date ? ` pada ${event.event_date}` : ''}${
       event.location ? ` di ${event.location}` : ''
     }. Daftar RSVP anda sekarang.`;
+  const desc = rawDesc.slice(0, 152);
+  const ogImage = event.image_url || `${SITE_URL}og-image.png`;
 
   document.title = title;
+  setCanonical(eventUrl);
   setMetaTag('name', 'description', desc);
+  setMetaTag('property', 'og:url', eventUrl);
   setMetaTag('property', 'og:title', title);
   setMetaTag('property', 'og:description', desc);
   setMetaTag('property', 'og:type', 'event');
-  if (event.image_url) {
-    setMetaTag('property', 'og:image', event.image_url);
-    setMetaTag('name', 'twitter:image', event.image_url);
-  }
+  setMetaTag('property', 'og:image', ogImage);
   setMetaTag('name', 'twitter:title', title);
   setMetaTag('name', 'twitter:description', desc);
+  setMetaTag('name', 'twitter:image', ogImage);
 
   const startDate = event.event_date
     ? `${event.event_date}${event.event_time ? `T${event.event_time}:00` : ''}`
     : undefined;
-  const endDate = event.event_end_date || event.event_date
-    ? `${event.event_end_date || event.event_date}${
-        event.event_end_time ? `T${event.event_end_time}:00` : ''
-      }`
-    : undefined;
+  const endDate =
+    event.event_end_date || event.event_date
+      ? `${event.event_end_date || event.event_date}${
+          event.event_end_time ? `T${event.event_end_time}:00` : ''
+        }`
+      : undefined;
 
-  const schema = {
-    '@context': 'https://schema.org',
+  const eventSchema = {
     '@type': 'Event',
+    '@id': `${eventUrl}#event`,
     name: event.event_name,
     description: event.description || desc,
+    inLanguage: 'ms-MY',
     eventStatus:
       event.status === 'ACTIVE'
         ? 'https://schema.org/EventScheduled'
         : 'https://schema.org/EventCancelled',
-    url: `${window.location.origin}${window.location.pathname}#/event/${encodeURIComponent(event.event_id)}`,
+    url: eventUrl,
+    organizer: { '@id': `${SITE_URL}#organization` },
   };
 
-  if (startDate) schema.startDate = startDate;
-  if (endDate) schema.endDate = endDate;
-  if (event.image_url) schema.image = [event.image_url];
+  if (startDate) eventSchema.startDate = startDate;
+  if (endDate) eventSchema.endDate = endDate;
+  eventSchema.image = [ogImage];
   if (event.location || event.maps_url) {
-    schema.location = {
+    eventSchema.location = {
       '@type': 'Place',
       name: event.location || event.event_name,
       ...(event.maps_url ? { hasMap: event.maps_url } : {}),
     };
   }
   if (event.speakers && event.speakers.length > 0) {
-    schema.performer = event.speakers.map((sp) => ({
+    eventSchema.performer = event.speakers.map((sp) => ({
       '@type': 'Person',
       name: sp.name,
       ...(sp.title ? { jobTitle: sp.title } : {}),
@@ -162,5 +206,17 @@ export function applyEventSeo(event) {
     }));
   }
 
-  setJsonLd('dynamic-jsonld', schema);
+  setJsonLd('dynamic-jsonld', {
+    '@context': 'https://schema.org',
+    '@graph': [
+      eventSchema,
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Utama', item: SITE_URL },
+          { '@type': 'ListItem', position: 2, name: event.event_name, item: eventUrl },
+        ],
+      },
+    ],
+  });
 }
