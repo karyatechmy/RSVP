@@ -108,3 +108,22 @@ Then run:
 npm install
 npm run dev
 ```
+
+---
+
+### 5. Public Read-Only API for External Websites
+
+Any external website (WordPress, Next.js, static HTML, etc.) can fetch public events, speakers, and public user profiles directly from your deployed Google Apps Script Web App URL (`VITE_API_BASE_URL`):
+
+- **List Active Events:** `GET <WEB_APP_URL>?action=apiEvents&limit=10`
+- **Single Event Details:** `GET <WEB_APP_URL>?action=apiEvent&eventId=<event_slug>`
+- **Speakers & Presentations:** `GET <WEB_APP_URL>?action=apiSpeakers` (or `&speakerId=<speaker_id>`)
+- **Public User Profile:** `GET <WEB_APP_URL>?action=apiProfile&userId=<usr-...>` (excludes private email/phone)
+- **JSONP Support (Optional):** Append `&callback=myCallback` to any GET API endpoint.
+
+Example:
+
+```js
+const res = await fetch('https://script.google.com/macros/s/YOUR_ID/exec?action=apiEvents');
+const { ok, events } = await res.json();
+```

@@ -3,8 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { userGetPoints, userUpdateProfile } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import QrCameraScanner from '../components/QrCameraScanner';
-
-export const USER_SESSION_KEY = 'rsvp_user_token';
+import { USER_SESSION_KEY } from '../lib/config';
 
 export default function LoginPage() {
   const [idToken, setIdToken] = useState(() => sessionStorage.getItem(USER_SESSION_KEY) || '');

@@ -3,11 +3,11 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'r
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import EventPage from './pages/EventPage';
-import SpeakerInvitePage from './pages/SpeakerInvitePage';
-import LoginPage from './pages/LoginPage';
-import QrClaimPage from './pages/QrClaimPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const SpeakerInvitePage = lazy(() => import('./pages/SpeakerInvitePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const QrClaimPage = lazy(() => import('./pages/QrClaimPage'));
 
 /**
  * Supports `?event=<event_id>` links by redirecting to `/#/event/<event_id>`
@@ -55,15 +55,24 @@ function AppLayout() {
     <div className="min-vh-100 d-flex flex-column bg-body-tertiary">
       <Navbar />
       <main className="flex-grow-1 pb-5">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/event/:eventId" element={<EventPage />} />
-          <Route path="/speaker-invite/:token" element={<SpeakerInvitePage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/checkin/:eventId" element={<QrClaimPage mode="checkin" />} />
-          <Route path="/claim-qr/:qrId" element={<QrClaimPage mode="special" />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <div className="container py-5 text-center text-body-secondary">
+              <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+              Memuatkan...
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/event/:eventId" element={<EventPage />} />
+            <Route path="/speaker-invite/:token" element={<SpeakerInvitePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/checkin/:eventId" element={<QrClaimPage mode="checkin" />} />
+            <Route path="/claim-qr/:qrId" element={<QrClaimPage mode="special" />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
       <footer className="fixed-bottom border-top bg-white py-3 text-center small text-body-secondary">
         <div className="container">

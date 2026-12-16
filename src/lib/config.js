@@ -7,6 +7,8 @@ export const config = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL || '').trim(),
 };
 
+export const USER_SESSION_KEY = 'rsvp_user_token';
+
 export function hasApiConfig() {
   return Boolean(config.apiBaseUrl);
 }

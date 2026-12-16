@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { userCheckinEvent, userClaimSpecialQr } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import { USER_SESSION_KEY } from './LoginPage';
+import { USER_SESSION_KEY } from '../lib/config';
 
 export default function QrClaimPage({ mode }) {
   const { eventId, qrId } = useParams();
