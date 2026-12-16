@@ -258,7 +258,7 @@ export default function AdminPage() {
         <div className="login-box">
           <div className="login-logo mb-3">
             <Link to="/" className="text-decoration-none">
-              <b>RSVP</b> AdminLTE
+              <b>RSVP</b> Admin
             </Link>
           </div>
           <div className="card card-outline card-primary shadow-sm">
@@ -416,7 +416,7 @@ export default function AdminPage() {
             <Link to="/admin" className="brand-link">
               <i className="bi bi-calendar2-check-fill text-primary fs-4"></i>
               <span className="brand-text fw-light">
-                <b>RSVP</b> AdminLTE
+                <b>RSVP</b> Admin
               </span>
             </Link>
           </div>

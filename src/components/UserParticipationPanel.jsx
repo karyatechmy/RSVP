@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { adminAdjustUserPoints, adminUpdateUserProfile } from '../lib/api';
+import PaginationBar from './PaginationBar';
+
+const USERS_PAGE_SIZE = 10;
 
 export default function UserParticipationPanel({ idToken, users, analytics, onUsersUpdated }) {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('ALL'); // 'ALL' | 'MULTI' | 'SINGLE'
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
 
@@ -81,7 +85,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
+    const list = users.filter((u) => {
       if (filterMode === 'MULTI' && u.event_count < 2) return false;
       if (filterMode === 'SINGLE' && u.event_count !== 1) return false;
       if (!q) return true;
@@ -91,7 +95,21 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         (u.attendee_phone || '').toLowerCase().includes(q)
       );
     });
+    return [...list].sort((a, b) =>
+      String(b.last_rsvp_at || '').localeCompare(String(a.last_rsvp_at || ''))
+    );
   }, [users, search, filterMode]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filterMode]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / USERS_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedUsers = filteredUsers.slice(
+    (safePage - 1) * USERS_PAGE_SIZE,
+    safePage * USERS_PAGE_SIZE
+  );
 
   return (
     <div>
@@ -206,7 +224,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map((u) => (
+                  {paginatedUsers.map((u) => (
                     <tr key={u.attendee_email}>
                       <td className="ps-3">
                         <div className="fw-semibold">{u.attendee_name || '—'}</div>
@@ -280,6 +298,12 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
             </div>
           )}
         </div>
+        <PaginationBar
+          currentPage={safePage}
+          totalItems={filteredUsers.length}
+          pageSize={USERS_PAGE_SIZE}
+          onPageChange={setCurrentPage}
+        />
       </div>
 
       {/* Modal: Edit User Profile & Adjust Points */}

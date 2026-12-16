@@ -6,6 +6,9 @@ import {
   adminRevokeSpeakerInvite,
 } from '../lib/api';
 import { buildSpeakerInviteUrl } from '../lib/calendar';
+import PaginationBar from './PaginationBar';
+
+const SPEAKERS_PAGE_SIZE = 5;
 
 export default function SpeakersPanel({
   idToken,
@@ -41,6 +44,14 @@ export default function SpeakersPanel({
 
   // Presentation Preview Modal
   const [selectedSpeaker, setSelectedSpeaker] = useState(null);
+  const [speakersPage, setSpeakersPage] = useState(1);
+
+  const speakersTotalPages = Math.max(1, Math.ceil(speakers.length / SPEAKERS_PAGE_SIZE));
+  const safeSpeakersPage = Math.min(speakersPage, speakersTotalPages);
+  const paginatedSpeakers = speakers.slice(
+    (safeSpeakersPage - 1) * SPEAKERS_PAGE_SIZE,
+    safeSpeakersPage * SPEAKERS_PAGE_SIZE
+  );
 
   async function handleAddSpeaker(e) {
     e.preventDefault();
@@ -510,7 +521,7 @@ export default function SpeakersPanel({
                         </tr>
                       </thead>
                       <tbody>
-                        {speakers.map((sp) => {
+                        {paginatedSpeakers.map((sp) => {
                           const hasPresentation = Boolean(
                             sp.presentation_title ||
                               sp.presentation_slide_url ||
@@ -579,6 +590,12 @@ export default function SpeakersPanel({
                   </div>
                 )}
               </div>
+              <PaginationBar
+                currentPage={safeSpeakersPage}
+                totalItems={speakers.length}
+                pageSize={SPEAKERS_PAGE_SIZE}
+                onPageChange={setSpeakersPage}
+              />
             </div>
           </div>
         </div>
@@ -654,6 +671,12 @@ export default function SpeakersPanel({
                   Tutup
                 </button>
               </div>
+              <PaginationBar
+                currentPage={safeSpeakersPage}
+                totalItems={speakers.length}
+                pageSize={SPEAKERS_PAGE_SIZE}
+                onPageChange={setSpeakersPage}
+              />
             </div>
           </div>
         </div>
