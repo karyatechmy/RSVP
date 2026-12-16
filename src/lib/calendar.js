@@ -34,6 +34,11 @@ export function buildPublicEventUrl(eventId) {
   return `${base}#/event/${encodeURIComponent(eventId)}`;
 }
 
+export function buildSpeakerInviteUrl(token) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}#/speaker-invite/${encodeURIComponent(token)}`;
+}
+
 export function formatEventSchedule(event) {
   if (!event || !event.event_date) return '';
   const startDate = event.event_date;

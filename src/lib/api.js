@@ -44,6 +44,16 @@ export async function getEvent(eventId) {
 }
 
 /**
+ * Public GET: Validate a speaker/guest dynamic invite token and fetch prefill data.
+ */
+export async function getSpeakerInvite(token) {
+  const baseUrl = assertApiUrl();
+  const url = `${baseUrl}?action=getSpeakerInvite&token=${encodeURIComponent(token)}`;
+  const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+  return parseGasResponse(res);
+}
+
+/**
  * Shared POST helper for Google Apps Script.
  * Uses `text/plain;charset=utf-8` so browsers do not send CORS preflight OPTIONS.
  */
@@ -102,4 +112,16 @@ export function adminAddSpeaker(idToken, speaker) {
 
 export function adminRemoveSpeaker(idToken, speakerId) {
   return postAction('adminRemoveSpeaker', { idToken, speakerId });
+}
+
+export function adminCreateSpeakerInvite(idToken, payload) {
+  return postAction('adminCreateSpeakerInvite', { idToken, ...payload });
+}
+
+export function adminRevokeSpeakerInvite(idToken, inviteId) {
+  return postAction('adminRevokeSpeakerInvite', { idToken, inviteId });
+}
+
+export function submitSpeakerInvite(token, speaker) {
+  return postAction('submitSpeakerInvite', { token, speaker });
 }

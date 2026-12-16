@@ -20,6 +20,7 @@ var SHEET_NAMES = {
   EVENTS: 'Events',
   RSVPS: 'RSVPs',
   SPEAKERS: 'Speakers',
+  SPEAKER_INVITES: 'SpeakerInvites',
 };
 
 var HEADERS = {
@@ -56,8 +57,38 @@ var HEADERS = {
     'updated_at',
     'wa_sent_at',
   ],
-  Speakers: ['speaker_id', 'name', 'title', 'bio', 'image_url', 'created_by', 'created_at'],
+  Speakers: [
+    'speaker_id',
+    'name',
+    'title',
+    'bio',
+    'image_url',
+    'speaker_type',
+    'presentation_title',
+    'presentation_description',
+    'presentation_slide_url',
+    'presentation_video_url',
+    'poster_url',
+    'created_by',
+    'created_at',
+    'updated_at',
+  ],
+  SpeakerInvites: [
+    'invite_id',
+    'token_hash',
+    'invite_type',
+    'event_id',
+    'label',
+    'status',
+    'expires_at',
+    'used_at',
+    'speaker_id',
+    'created_by',
+    'created_at',
+  ],
 };
+
+var VALID_INVITE_TYPES = ['SPEAKER', 'GUEST'];
 
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
 var VALID_EVENT_STATUSES = ['ACTIVE', 'CLOSED'];
@@ -104,6 +135,14 @@ function doGet(e) {
       return jsonResponse_(handleListPublicEvents_(ss));
     }
 
+    if (action === 'getSpeakerInvite') {
+      var inviteToken = (params.token || '').trim();
+      if (!inviteToken) {
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: token' });
+      }
+      return jsonResponse_(handleGetSpeakerInvite_(ss, inviteToken));
+    }
+
     return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action });
   } catch (err) {
     return jsonResponse_({ ok: false, error: err.message || 'Internal server error' });
@@ -134,6 +173,11 @@ function doPost(e) {
       case 'submitRsvp':
         return jsonResponse_(withLock_(function () {
           return handleSubmitRsvp_(ss, body);
+        }));
+
+      case 'submitSpeakerInvite':
+        return jsonResponse_(withLock_(function () {
+          return handleSubmitSpeakerInvite_(ss, body);
         }));
 
       case 'adminListEvents':
@@ -176,6 +220,16 @@ function doPost(e) {
       case 'adminRemoveSpeaker':
         return jsonResponse_(withLock_(function () {
           return handleAdminRemoveSpeaker_(ss, body);
+        }));
+
+      case 'adminCreateSpeakerInvite':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminCreateSpeakerInvite_(ss, body);
+        }));
+
+      case 'adminRevokeSpeakerInvite':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminRevokeSpeakerInvite_(ss, body);
         }));
 
       default:
@@ -522,6 +576,7 @@ function handleAdminGetDashboard_(ss, body) {
     admin: admin,
     events: visibleEvents,
     speakers: speakersData.list,
+    speakerInvites: getSpeakerInvitesForAdmin_(ss, admin),
     analytics: analytics,
     spreadsheetUrl: isSuperAdmin ? ss.getUrl() : '',
     wasaplaConfigured: hasWasaplaConfig_(),
@@ -922,8 +977,15 @@ function handleAdminAddSpeaker_(ss, body) {
     title: title,
     bio: bio,
     image_url: imageUrl,
+    speaker_type: String(payload.speaker_type || 'SPEAKER').toUpperCase(),
+    presentation_title: String(payload.presentation_title || '').trim(),
+    presentation_description: String(payload.presentation_description || '').trim(),
+    presentation_slide_url: String(payload.presentation_slide_url || '').trim(),
+    presentation_video_url: String(payload.presentation_video_url || '').trim(),
+    poster_url: String(payload.poster_url || '').trim(),
     created_by: superAdmin.email,
     created_at: nowIso,
+    updated_at: nowIso,
   };
 
   var rowValues = headers.map(function (h) {
@@ -970,6 +1032,356 @@ function handleAdminRemoveSpeaker_(ss, body) {
   };
 }
 
+function hashToken_(token) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(token || ''));
+  return digest
+    .map(function (b) {
+      return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+    })
+    .join('');
+}
+
+function handleGetSpeakerInvite_(ss, token) {
+  var cleanToken = String(token || '').trim();
+  if (cleanToken.length < 16) {
+    return { ok: false, error: 'Pautan jemputan tidak sah.' };
+  }
+
+  var tokenHash = hashToken_(cleanToken);
+  var invites = getSheetObjects_(ss, SHEET_NAMES.SPEAKER_INVITES);
+  var inviteRow = null;
+  for (var i = 0; i < invites.length; i++) {
+    if (String(invites[i].token_hash || '').trim() === tokenHash) {
+      inviteRow = invites[i];
+      break;
+    }
+  }
+
+  if (!inviteRow) {
+    return { ok: false, error: 'Pautan jemputan tidak sah atau tidak wujud.' };
+  }
+
+  var status = String(inviteRow.status || 'ACTIVE').toUpperCase();
+  if (status === 'REVOKED') {
+    return { ok: false, error: 'Pautan jemputan ini telah dibatalkan oleh Admin.' };
+  }
+
+  var expiresAt = String(inviteRow.expires_at || '');
+  if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+    return { ok: false, error: 'Pautan jemputan ini telah tamat tempoh.' };
+  }
+
+  var eventInfo = null;
+  var eventId = String(inviteRow.event_id || '').trim();
+  if (eventId) {
+    var evRow = findEventById_(ss, eventId);
+    if (evRow) {
+      eventInfo = {
+        event_id: String(evRow.event_id),
+        event_name: String(evRow.event_name || ''),
+        event_date: formatSheetDate_(evRow.event_date),
+        event_end_date: formatSheetDate_(evRow.event_end_date),
+        event_time: formatSheetTime_(evRow.event_time),
+        event_end_time: formatSheetTime_(evRow.event_end_time),
+        location: String(evRow.location || ''),
+      };
+    }
+  }
+
+  var existingSpeaker = null;
+  var speakerId = String(inviteRow.speaker_id || '').trim();
+  if (speakerId) {
+    var speakersData = getSpeakersMap_(ss);
+    if (speakersData.map[speakerId]) {
+      existingSpeaker = speakersData.map[speakerId];
+    }
+  }
+
+  return {
+    ok: true,
+    invite: {
+      invite_id: String(inviteRow.invite_id),
+      invite_type: String(inviteRow.invite_type || 'SPEAKER').toUpperCase(),
+      label: String(inviteRow.label || ''),
+      status: status,
+      expires_at: expiresAt,
+      event: eventInfo,
+    },
+    speaker: existingSpeaker,
+  };
+}
+
+function handleSubmitSpeakerInvite_(ss, body) {
+  var cleanToken = String(body.token || '').trim();
+  if (cleanToken.length < 16) {
+    return { ok: false, error: 'Token jemputan tidak sah.' };
+  }
+
+  var tokenHash = hashToken_(cleanToken);
+  var inviteSheet = ss.getSheetByName(SHEET_NAMES.SPEAKER_INVITES);
+  var invData = inviteSheet.getDataRange().getValues();
+  var invHeaders = invData[0];
+  var invCol = indexMap_(invHeaders);
+  var inviteRowNum = -1;
+
+  for (var r = 1; r < invData.length; r++) {
+    if (String(invData[r][invCol.token_hash] || '').trim() === tokenHash) {
+      inviteRowNum = r + 1;
+      break;
+    }
+  }
+
+  if (inviteRowNum === -1) {
+    return { ok: false, error: 'Pautan jemputan tidak sah atau tidak wujud.' };
+  }
+
+  var invRowArr = invData[inviteRowNum - 1];
+  var status = String(invRowArr[invCol.status] || 'ACTIVE').toUpperCase();
+  if (status === 'REVOKED') {
+    return { ok: false, error: 'Pautan jemputan ini telah dibatalkan oleh Admin.' };
+  }
+
+  var expiresAt = String(invRowArr[invCol.expires_at] || '');
+  if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+    return { ok: false, error: 'Pautan jemputan ini telah tamat tempoh.' };
+  }
+
+  var inviteType = String(invRowArr[invCol.invite_type] || 'SPEAKER').toUpperCase();
+  var linkedEventId = String(invRowArr[invCol.event_id] || '').trim();
+  var existingSpeakerId = String(invRowArr[invCol.speaker_id] || '').trim();
+  var createdBy = String(invRowArr[invCol.created_by] || '').trim();
+
+  var payload = body.speaker || {};
+  var name = String(payload.name || '').trim();
+  if (!name || name.length < 2) {
+    return { ok: false, error: 'Sila masukkan nama penuh anda.' };
+  }
+
+  var title = String(payload.title || '').trim();
+  var bio = String(payload.bio || '').trim().slice(0, 500);
+  var imageUrl = String(payload.image_url || '').trim();
+
+  var presTitle = inviteType === 'SPEAKER' ? String(payload.presentation_title || '').trim() : '';
+  var presDesc = inviteType === 'SPEAKER' ? String(payload.presentation_description || '').trim().slice(0, 1500) : '';
+  var presSlide = inviteType === 'SPEAKER' ? String(payload.presentation_slide_url || '').trim() : '';
+  var presVideo = inviteType === 'SPEAKER' ? String(payload.presentation_video_url || '').trim() : '';
+  var posterUrl = inviteType === 'SPEAKER' ? String(payload.poster_url || '').trim() : '';
+
+  if (inviteType === 'SPEAKER' && !presTitle) {
+    return { ok: false, error: 'Sila masukkan tajuk pembentangan anda.' };
+  }
+
+  var spSheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
+  var spData = spSheet.getDataRange().getValues();
+  var spHeaders = spData[0];
+  var spCol = indexMap_(spHeaders);
+  var spRowNum = -1;
+
+  if (existingSpeakerId) {
+    for (var s = 1; s < spData.length; s++) {
+      if (String(spData[s][spCol.speaker_id] || '').trim() === existingSpeakerId) {
+        spRowNum = s + 1;
+        break;
+      }
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  var speakerId = existingSpeakerId;
+  if (!speakerId || spRowNum === -1) {
+    var rawSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+    speakerId = (rawSlug || 'speaker') + '-' + Utilities.getUuid().slice(0, 6);
+  }
+
+  var speakerObj = {
+    speaker_id: speakerId,
+    name: name,
+    title: title,
+    bio: bio,
+    image_url: imageUrl,
+    speaker_type: inviteType,
+    presentation_title: presTitle,
+    presentation_description: presDesc,
+    presentation_slide_url: presSlide,
+    presentation_video_url: presVideo,
+    poster_url: posterUrl,
+    created_by: createdBy || 'invite',
+    created_at: spRowNum > 0 ? String(spData[spRowNum - 1][spCol.created_at] || nowIso) : nowIso,
+    updated_at: nowIso,
+  };
+
+  var spRowValues = spHeaders.map(function (h) {
+    return speakerObj[h] !== undefined ? speakerObj[h] : '';
+  });
+
+  if (spRowNum > 0) {
+    spSheet.getRange(spRowNum, 1, 1, spRowValues.length).setValues([spRowValues]);
+  } else {
+    spSheet.appendRow(spRowValues);
+  }
+
+  // Update invite record
+  invRowArr[invCol.status] = 'SUBMITTED';
+  invRowArr[invCol.used_at] = nowIso;
+  invRowArr[invCol.speaker_id] = speakerId;
+  inviteSheet.getRange(inviteRowNum, 1, 1, invRowArr.length).setValues([invRowArr]);
+
+  if (linkedEventId) {
+    attachSpeakerToEvent_(ss, linkedEventId, speakerId);
+  }
+
+  invalidatePublicCache_(linkedEventId);
+
+  return {
+    ok: true,
+    updated: spRowNum > 0,
+    speaker: speakerObj,
+  };
+}
+
+function attachSpeakerToEvent_(ss, eventId, speakerId) {
+  var sheet = ss.getSheetByName(SHEET_NAMES.EVENTS);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var colMap = indexMap_(headers);
+  if (colMap.speakers === undefined) return;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colMap.event_id] || '').trim() === eventId) {
+      var ids = parseSpeakerIds_(data[r][colMap.speakers]);
+      if (ids.indexOf(speakerId) === -1) {
+        ids.push(speakerId);
+        sheet.getRange(r + 1, colMap.speakers + 1).setValue(JSON.stringify(ids));
+      }
+      break;
+    }
+  }
+}
+
+function handleAdminCreateSpeakerInvite_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  var inviteType = String(body.inviteType || 'SPEAKER').trim().toUpperCase();
+  if (VALID_INVITE_TYPES.indexOf(inviteType) === -1) {
+    return { ok: false, error: 'Jenis jemputan tidak sah (SPEAKER atau GUEST).' };
+  }
+
+  var eventId = String(body.eventId || '').trim();
+  if (eventId) {
+    var evRow = findEventById_(ss, eventId);
+    if (!evRow) {
+      return { ok: false, error: 'Acara tidak dijumpai.' };
+    }
+    assertEventAccess_(admin, String(evRow.created_by || '').trim().toLowerCase());
+  } else if (admin.role !== 'SUPER_ADMIN') {
+    return { ok: false, error: 'ADMIN mesti memilih acara milik sendiri untuk menjana pautan jemputan.' };
+  }
+
+  var label = String(body.label || '').trim().slice(0, 120);
+  var expiresDays = Math.min(90, Math.max(1, parseInt(body.expiresInDays, 10) || 7));
+  var now = new Date();
+  var expiresAt = new Date(now.getTime() + expiresDays * 86400000).toISOString();
+  var nowIso = now.toISOString();
+
+  var rawToken =
+    Utilities.getUuid().replace(/-/g, '') +
+    Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var tokenHash = hashToken_(rawToken);
+  var inviteId = 'inv-' + Utilities.getUuid().slice(0, 8);
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKER_INVITES);
+  var headers = sheet.getDataRange().getValues()[0];
+  var obj = {
+    invite_id: inviteId,
+    token_hash: tokenHash,
+    invite_type: inviteType,
+    event_id: eventId,
+    label: label,
+    status: 'ACTIVE',
+    expires_at: expiresAt,
+    used_at: '',
+    speaker_id: '',
+    created_by: admin.email,
+    created_at: nowIso,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+
+  return {
+    ok: true,
+    rawToken: rawToken,
+    invite: {
+      invite_id: inviteId,
+      invite_type: inviteType,
+      event_id: eventId,
+      label: label,
+      status: 'ACTIVE',
+      expires_at: expiresAt,
+      used_at: '',
+      speaker_id: '',
+      created_by: admin.email,
+      created_at: nowIso,
+    },
+    invites: getSpeakerInvitesForAdmin_(ss, admin),
+  };
+}
+
+function handleAdminRevokeSpeakerInvite_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  var inviteId = String(body.inviteId || '').trim();
+  if (!inviteId) {
+    return { ok: false, error: 'inviteId diperlukan.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKER_INVITES);
+  var data = sheet.getDataRange().getValues();
+  var colIdx = indexMap_(data[0]);
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colIdx.invite_id] || '').trim() === inviteId) {
+      var owner = String(data[r][colIdx.created_by] || '').trim().toLowerCase();
+      if (admin.role !== 'SUPER_ADMIN' && owner !== admin.email) {
+        return { ok: false, error: 'Akses ditolak: Anda hanya boleh membatalkan jemputan sendiri.' };
+      }
+      sheet.getRange(r + 1, colIdx.status + 1).setValue('REVOKED');
+      return {
+        ok: true,
+        invites: getSpeakerInvitesForAdmin_(ss, admin),
+      };
+    }
+  }
+
+  return { ok: false, error: 'Jemputan tidak dijumpai.' };
+}
+
+function getSpeakerInvitesForAdmin_(ss, admin) {
+  var rows = getSheetObjects_(ss, SHEET_NAMES.SPEAKER_INVITES);
+  var isSuperAdmin = admin.role === 'SUPER_ADMIN';
+  var list = [];
+
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var row = rows[i];
+    var owner = String(row.created_by || '').trim().toLowerCase();
+    if (!isSuperAdmin && owner !== admin.email) continue;
+    list.push({
+      invite_id: String(row.invite_id || ''),
+      invite_type: String(row.invite_type || 'SPEAKER').toUpperCase(),
+      event_id: String(row.event_id || ''),
+      label: String(row.label || ''),
+      status: String(row.status || 'ACTIVE').toUpperCase(),
+      expires_at: String(row.expires_at || ''),
+      used_at: String(row.used_at || ''),
+      speaker_id: String(row.speaker_id || ''),
+      created_by: owner,
+      created_at: String(row.created_at || ''),
+    });
+  }
+
+  return list;
+}
+
 function getSpeakersMap_(ss) {
   var rows = getSheetObjects_(ss, SHEET_NAMES.SPEAKERS);
   var list = [];
@@ -984,8 +1396,15 @@ function getSpeakersMap_(ss) {
       title: String(row.title || ''),
       bio: String(row.bio || ''),
       image_url: String(row.image_url || ''),
+      speaker_type: String(row.speaker_type || 'SPEAKER').toUpperCase(),
+      presentation_title: String(row.presentation_title || ''),
+      presentation_description: String(row.presentation_description || ''),
+      presentation_slide_url: String(row.presentation_slide_url || ''),
+      presentation_video_url: String(row.presentation_video_url || ''),
+      poster_url: String(row.poster_url || ''),
       created_by: String(row.created_by || ''),
       created_at: String(row.created_at || ''),
+      updated_at: String(row.updated_at || ''),
     };
     list.push(item);
     map[id] = item;
@@ -1620,12 +2039,18 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v5';
+  var schemaCacheKey = 'db_schema_ready_v6';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
 
-  var tabNames = [SHEET_NAMES.ADMINS, SHEET_NAMES.EVENTS, SHEET_NAMES.RSVPS, SHEET_NAMES.SPEAKERS];
+  var tabNames = [
+    SHEET_NAMES.ADMINS,
+    SHEET_NAMES.EVENTS,
+    SHEET_NAMES.RSVPS,
+    SHEET_NAMES.SPEAKERS,
+    SHEET_NAMES.SPEAKER_INVITES,
+  ];
   for (var i = 0; i < tabNames.length; i++) {
     var name = tabNames[i];
     var sheet = ss.getSheetByName(name);
