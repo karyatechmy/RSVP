@@ -1,7 +1,22 @@
 import { useState } from 'react';
-import { adminAddSpeaker, adminRemoveSpeaker } from '../lib/api';
+import {
+  adminAddSpeaker,
+  adminCreateSpeakerInvite,
+  adminRemoveSpeaker,
+  adminRevokeSpeakerInvite,
+} from '../lib/api';
+import { buildSpeakerInviteUrl } from '../lib/calendar';
 
-export default function SpeakersPanel({ idToken, speakers = [], onSpeakersUpdated }) {
+export default function SpeakersPanel({
+  idToken,
+  isSuperAdmin,
+  events = [],
+  speakers = [],
+  invites = [],
+  onSpeakersUpdated,
+  onInvitesUpdated,
+}) {
+  // Direct Speaker Add (SUPER_ADMIN)
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
   const [imageUrl, setImageUrl] = useState('');
@@ -9,6 +24,22 @@ export default function SpeakersPanel({ idToken, speakers = [], onSpeakersUpdate
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
+
+  // Dynamic Invite Link Generator (SUPER_ADMIN & ADMIN)
+  const [inviteType, setInviteType] = useState('SPEAKER');
+  const [inviteEventId, setInviteEventId] = useState(() =>
+    !isSuperAdmin && events.length > 0 ? events[0].event_id : ''
+  );
+  const [inviteLabel, setInviteLabel] = useState('');
+  const [expiresInDays, setExpiresInDays] = useState('7');
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [revokingId, setRevokingId] = useState('');
+  const [generatedLink, setGeneratedLink] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState({ type: '', message: '' });
+
+  // Presentation Preview Modal
+  const [selectedSpeaker, setSelectedSpeaker] = useState(null);
 
   async function handleAddSpeaker(e) {
     e.preventDefault();
@@ -62,180 +93,556 @@ export default function SpeakersPanel({ idToken, speakers = [], onSpeakersUpdate
     }
   }
 
+  async function handleCreateInvite(e) {
+    e.preventDefault();
+    setCreatingInvite(true);
+    setInviteFeedback({ type: '', message: '' });
+    setGeneratedLink('');
+    try {
+      const res = await adminCreateSpeakerInvite(idToken, {
+        inviteType,
+        eventId: inviteEventId,
+        label: inviteLabel.trim(),
+        expiresInDays: Number(expiresInDays) || 7,
+      });
+      const url = buildSpeakerInviteUrl(res.rawToken);
+      setGeneratedLink(url);
+      setCopiedLink(false);
+      setInviteLabel('');
+      if (onInvitesUpdated) {
+        onInvitesUpdated(res.invites || []);
+      }
+      setInviteFeedback({
+        type: 'success',
+        message: 'Pautan jemputan dinamik berjaya dijana. Sila salin dan kongsi kepada Speaker / Tetamu.',
+      });
+    } catch (err) {
+      setInviteFeedback({
+        type: 'danger',
+        message: err.message || 'Gagal menjana pautan jemputan.',
+      });
+    } finally {
+      setCreatingInvite(false);
+    }
+  }
+
+  async function handleRevokeInvite(inviteId) {
+    if (!window.confirm('Batalkan pautan jemputan ini? Pautan tidak lagi boleh digunakan.')) return;
+    setRevokingId(inviteId);
+    try {
+      const res = await adminRevokeSpeakerInvite(idToken, inviteId);
+      if (onInvitesUpdated) {
+        onInvitesUpdated(res.invites || []);
+      }
+    } catch (err) {
+      alert(err.message || 'Gagal membatalkan jemputan.');
+    } finally {
+      setRevokingId('');
+    }
+  }
+
+  function handleCopyGenerated() {
+    if (!generatedLink) return;
+    navigator.clipboard.writeText(generatedLink);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2500);
+  }
+
   return (
-    <div className="row g-3">
-      {/* Add Speaker Form */}
-      <div className="col-lg-4">
-        <div className="card card-primary card-outline">
-          <div className="card-header">
-            <h3 className="card-title">
-              <i className="bi bi-mic-fill me-2"></i>
-              Tambah Speaker / Tetamu
-            </h3>
-          </div>
-          <form onSubmit={handleAddSpeaker}>
-            <div className="card-body">
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">
-                  Nama Speaker / Tetamu <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  className="form-control"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="cth: Dato' Ahmad Fauzi"
-                />
-              </div>
+    <div>
+      {/* SECTION 1: DYNAMIC SECURE INVITE GENERATOR */}
+      <div className="row g-3 mb-4">
+        <div className="col-lg-5">
+          <div className="card card-success card-outline h-100">
+            <div className="card-header">
+              <h3 className="card-title">
+                <i className="bi bi-link-45deg me-2"></i>
+                Jana Pautan Jemputan Dinamik
+              </h3>
+            </div>
+            <form onSubmit={handleCreateInvite}>
+              <div className="card-body">
+                <p className="small text-body-secondary">
+                  Jana pautan unik &amp; selamat untuk diberikan kepada{' '}
+                  <strong>Speaker</strong> (termasuk borang pembentangan: tajuk, diskripsi,
+                  Google Slides, video &amp; poster) atau <strong>Tetamu Khas</strong>.
+                </p>
 
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">Jawatan / Peranan</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="cth: Penceramah Utama / VIP"
-                />
-              </div>
+                <div className="row g-2 mb-3">
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">Jenis Jemputan</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={inviteType}
+                      onChange={(e) => setInviteType(e.target.value)}
+                    >
+                      <option value="SPEAKER">SPEAKER (+ Pembentangan)</option>
+                      <option value="GUEST">TETAMU KHAS (Profil Sahaja)</option>
+                    </select>
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">Tempoh Sah</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={expiresInDays}
+                      onChange={(e) => setExpiresInDays(e.target.value)}
+                    >
+                      <option value="1">1 Hari</option>
+                      <option value="3">3 Hari</option>
+                      <option value="7">7 Hari</option>
+                      <option value="14">14 Hari</option>
+                      <option value="30">30 Hari</option>
+                    </select>
+                  </div>
+                </div>
 
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">URL Gambar</label>
-                <input
-                  type="url"
-                  className="form-control"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://example.com/speaker.jpg"
-                />
-                {imageUrl.trim() && (
-                  <div className="mt-2 d-flex align-items-center gap-2">
-                    <img
-                      src={imageUrl.trim()}
-                      alt="Pratonton"
-                      className="rounded-circle border object-fit-cover"
-                      style={{ width: 52, height: 52 }}
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                    <span className="small text-body-secondary">Pratonton gambar</span>
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">
+                    Pautkan ke Acara {!isSuperAdmin && <span className="text-danger">*</span>}
+                  </label>
+                  <select
+                    required={!isSuperAdmin}
+                    className="form-select form-select-sm"
+                    value={inviteEventId}
+                    onChange={(e) => setInviteEventId(e.target.value)}
+                  >
+                    {isSuperAdmin && <option value="">— Umum (Semua Acara) —</option>}
+                    {events.map((ev) => (
+                      <option key={ev.event_id} value={ev.event_id}>
+                        {ev.event_name} (#{ev.event_id})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="form-text">
+                    Jika dipilih, Speaker/Tetamu akan dipautkan terus ke acara ini selepas menghantar borang.
+                  </div>
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Label / Catatan</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={inviteLabel}
+                    onChange={(e) => setInviteLabel(e.target.value)}
+                    placeholder="cth: Untuk Dr. Ahmad - Keynote Slot 1"
+                  />
+                </div>
+
+                {inviteFeedback.message && (
+                  <div className={`alert alert-${inviteFeedback.type} py-2 small`}>
+                    {inviteFeedback.message}
+                  </div>
+                )}
+
+                {generatedLink && (
+                  <div className="p-2 bg-success-subtle border border-success-subtle rounded mb-2">
+                    <div className="small fw-semibold text-success-emphasis mb-1">
+                      Pautan Selamat Dijana (simpan sekarang):
+                    </div>
+                    <div className="input-group input-group-sm">
+                      <input
+                        type="text"
+                        readOnly
+                        className="form-control font-monospace"
+                        value={generatedLink}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCopyGenerated}
+                        className="btn btn-success"
+                      >
+                        <i className={`bi ${copiedLink ? 'bi-check-lg' : 'bi-clipboard'} me-1`}></i>
+                        {copiedLink ? 'Disalin' : 'Salin'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
-
-              <div className="mb-3">
-                <label className="form-label small fw-semibold">Ringkasan / Bio</label>
-                <textarea
-                  rows={2}
-                  className="form-control"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Maklumat ringkas tetamu atau topik..."
-                />
+              <div className="card-footer bg-white">
+                <button
+                  type="submit"
+                  disabled={creatingInvite || (!isSuperAdmin && events.length === 0)}
+                  className="btn btn-success btn-sm w-100 fw-semibold"
+                >
+                  {creatingInvite ? (
+                    <span className="spinner-border spinner-border-sm me-2"></span>
+                  ) : (
+                    <i className="bi bi-shield-plus me-2"></i>
+                  )}
+                  Jana Pautan Selamat
+                </button>
               </div>
+            </form>
+          </div>
+        </div>
 
-              {feedback.message && (
-                <div className={`alert alert-${feedback.type} py-2 small mb-0`}>
-                  {feedback.message}
+        {/* Invites History Table */}
+        <div className="col-lg-7">
+          <div className="card card-dark card-outline h-100">
+            <div className="card-header">
+              <h3 className="card-title mb-0">
+                <i className="bi bi-envelope-paper me-2"></i>
+                Senarai Pautan Jemputan ({invites.length})
+              </h3>
+            </div>
+            <div className="card-body p-0">
+              {invites.length === 0 ? (
+                <div className="text-center py-5 text-body-secondary small">
+                  Belum ada pautan jemputan dijana.
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-hover table-striped align-middle mb-0 small">
+                    <thead className="table-light">
+                      <tr>
+                        <th className="ps-3">Jenis &amp; Label</th>
+                        <th>Acara</th>
+                        <th>Status</th>
+                        <th>Tamat Tempoh</th>
+                        <th className="text-end pe-3">Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invites.map((inv) => {
+                        const isExpired =
+                          inv.expires_at && new Date(inv.expires_at).getTime() < Date.now();
+                        const effectiveStatus =
+                          inv.status === 'REVOKED'
+                            ? 'REVOKED'
+                            : isExpired
+                            ? 'EXPIRED'
+                            : inv.status;
+                        const badgeClass =
+                          effectiveStatus === 'SUBMITTED'
+                            ? 'text-bg-success'
+                            : effectiveStatus === 'ACTIVE'
+                            ? 'text-bg-primary'
+                            : effectiveStatus === 'REVOKED'
+                            ? 'text-bg-danger'
+                            : 'text-bg-secondary';
+
+                        return (
+                          <tr key={inv.invite_id}>
+                            <td className="ps-3">
+                              <span
+                                className={`badge ${
+                                  inv.invite_type === 'SPEAKER' ? 'text-bg-info' : 'text-bg-light border'
+                                } me-1`}
+                              >
+                                {inv.invite_type}
+                              </span>
+                              <div className="fw-semibold">{inv.label || inv.invite_id}</div>
+                            </td>
+                            <td className="font-monospace">
+                              {inv.event_id ? `#${inv.event_id}` : 'Umum'}
+                            </td>
+                            <td>
+                              <span className={`badge ${badgeClass}`}>{effectiveStatus}</span>
+                            </td>
+                            <td className="font-monospace text-body-secondary">
+                              {inv.expires_at ? inv.expires_at.slice(0, 10) : '—'}
+                            </td>
+                            <td className="text-end pe-3">
+                              {effectiveStatus !== 'REVOKED' ? (
+                                <button
+                                  type="button"
+                                  disabled={revokingId === inv.invite_id}
+                                  onClick={() => handleRevokeInvite(inv.invite_id)}
+                                  className="btn btn-outline-danger btn-sm py-0 px-2"
+                                >
+                                  {revokingId === inv.invite_id ? (
+                                    <span className="spinner-border spinner-border-sm"></span>
+                                  ) : (
+                                    'Batal'
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="text-body-secondary fst-italic">Dibatalkan</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
-            <div className="card-footer bg-white">
-              <button type="submit" disabled={submitting} className="btn btn-primary w-100">
-                {submitting ? (
-                  <span className="spinner-border spinner-border-sm me-2"></span>
-                ) : (
-                  <i className="bi bi-plus-circle me-2"></i>
-                )}
-                Tambah Speaker / Tetamu
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
       </div>
 
-      {/* Speakers Directory */}
-      <div className="col-lg-8">
-        <div className="card card-info card-outline">
-          <div className="card-header">
-            <h3 className="card-title mb-0">
-              <i className="bi bi-person-badge-fill me-2"></i>
-              Senarai Speaker &amp; Tetamu ({speakers.length})
-            </h3>
+      {/* SECTION 2: SUPER_ADMIN SPEAKERS DIRECTORY */}
+      {isSuperAdmin && (
+        <div className="row g-3">
+          {/* Add Speaker Form */}
+          <div className="col-lg-4">
+            <div className="card card-primary card-outline">
+              <div className="card-header">
+                <h3 className="card-title">
+                  <i className="bi bi-mic-fill me-2"></i>
+                  Tambah Speaker / Tetamu Terus
+                </h3>
+              </div>
+              <form onSubmit={handleAddSpeaker}>
+                <div className="card-body">
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">
+                      Nama Speaker / Tetamu <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      className="form-control"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="cth: Dato' Ahmad Fauzi"
+                    />
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Jawatan / Peranan</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="cth: Penceramah Utama / VIP"
+                    />
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">URL Gambar</label>
+                    <input
+                      type="url"
+                      className="form-control"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://example.com/speaker.jpg"
+                    />
+                    {imageUrl.trim() && (
+                      <div className="mt-2 d-flex align-items-center gap-2">
+                        <img
+                          src={imageUrl.trim()}
+                          alt="Pratonton"
+                          className="rounded-circle border object-fit-cover"
+                          style={{ width: 52, height: 52 }}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                        <span className="small text-body-secondary">Pratonton gambar</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Ringkasan / Bio</label>
+                    <textarea
+                      rows={2}
+                      className="form-control"
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Maklumat ringkas tetamu atau topik..."
+                    />
+                  </div>
+
+                  {feedback.message && (
+                    <div className={`alert alert-${feedback.type} py-2 small mb-0`}>
+                      {feedback.message}
+                    </div>
+                  )}
+                </div>
+                <div className="card-footer bg-white">
+                  <button type="submit" disabled={submitting} className="btn btn-primary w-100">
+                    {submitting ? (
+                      <span className="spinner-border spinner-border-sm me-2"></span>
+                    ) : (
+                      <i className="bi bi-plus-circle me-2"></i>
+                    )}
+                    Tambah Speaker / Tetamu
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-          <div className="card-body p-0">
-            {speakers.length === 0 ? (
-              <div className="text-center py-5 text-body-secondary small">
-                Tiada Speaker / Tetamu didaftarkan lagi. Tambah di panel sebelah kiri supaya boleh
-                dipilih semasa mencipta acara.
+
+          {/* Speakers Directory */}
+          <div className="col-lg-8">
+            <div className="card card-info card-outline">
+              <div className="card-header">
+                <h3 className="card-title mb-0">
+                  <i className="bi bi-person-badge-fill me-2"></i>
+                  Direktori Speaker &amp; Tetamu ({speakers.length})
+                </h3>
               </div>
-            ) : (
-              <div className="table-responsive">
-                <table className="table table-hover table-striped align-middle mb-0 small">
-                  <thead className="table-light">
-                    <tr>
-                      <th className="ps-3">Gambar</th>
-                      <th>Nama &amp; Jawatan</th>
-                      <th>Bio</th>
-                      <th>Ditambah Oleh</th>
-                      <th className="text-end pe-3">Tindakan</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {speakers.map((sp) => (
-                      <tr key={sp.speaker_id}>
-                        <td className="ps-3">
-                          {sp.image_url ? (
-                            <img
-                              src={sp.image_url}
-                              alt={sp.name}
-                              className="rounded-circle border object-fit-cover"
-                              style={{ width: 42, height: 42 }}
-                            />
-                          ) : (
-                            <span
-                              className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold"
-                              style={{ width: 42, height: 42 }}
-                            >
-                              {sp.name.charAt(0).toUpperCase()}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <div className="fw-bold">{sp.name}</div>
-                          {sp.title && <div className="text-body-secondary">{sp.title}</div>}
-                        </td>
-                        <td className="text-body-secondary" style={{ maxWidth: 240 }}>
-                          {sp.bio || '—'}
-                        </td>
-                        <td className="text-body-secondary">{sp.created_by || '—'}</td>
-                        <td className="text-end pe-3">
-                          <button
-                            type="button"
-                            disabled={removingId === sp.speaker_id}
-                            onClick={() => handleRemoveSpeaker(sp)}
-                            className="btn btn-outline-danger btn-sm py-0 px-2"
-                          >
-                            {removingId === sp.speaker_id ? (
-                              <span className="spinner-border spinner-border-sm"></span>
-                            ) : (
-                              <>
-                                <i className="bi bi-trash me-1"></i>Padam
-                              </>
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="card-body p-0">
+                {speakers.length === 0 ? (
+                  <div className="text-center py-5 text-body-secondary small">
+                    Tiada Speaker / Tetamu didaftarkan lagi.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-hover table-striped align-middle mb-0 small">
+                      <thead className="table-light">
+                        <tr>
+                          <th className="ps-3">Gambar</th>
+                          <th>Nama &amp; Jawatan</th>
+                          <th>Pembentangan</th>
+                          <th>Ditambah Oleh</th>
+                          <th className="text-end pe-3">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {speakers.map((sp) => {
+                          const hasPresentation = Boolean(
+                            sp.presentation_title ||
+                              sp.presentation_slide_url ||
+                              sp.presentation_video_url ||
+                              sp.poster_url
+                          );
+                          return (
+                            <tr key={sp.speaker_id}>
+                              <td className="ps-3">
+                                {sp.image_url ? (
+                                  <img
+                                    src={sp.image_url}
+                                    alt={sp.name}
+                                    className="rounded-circle border object-fit-cover"
+                                    style={{ width: 42, height: 42 }}
+                                  />
+                                ) : (
+                                  <span
+                                    className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold"
+                                    style={{ width: 42, height: 42 }}
+                                  >
+                                    {sp.name.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                <div className="fw-bold">{sp.name}</div>
+                                {sp.title && <div className="text-body-secondary">{sp.title}</div>}
+                              </td>
+                              <td>
+                                {hasPresentation ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedSpeaker(sp)}
+                                    className="btn btn-outline-info btn-sm py-0 px-2"
+                                  >
+                                    <i className="bi bi-easel me-1"></i>
+                                    Lihat Bahan
+                                  </button>
+                                ) : (
+                                  <span className="text-body-secondary">—</span>
+                                )}
+                              </td>
+                              <td className="text-body-secondary">{sp.created_by || '—'}</td>
+                              <td className="text-end pe-3">
+                                <button
+                                  type="button"
+                                  disabled={removingId === sp.speaker_id}
+                                  onClick={() => handleRemoveSpeaker(sp)}
+                                  className="btn btn-outline-danger btn-sm py-0 px-2"
+                                >
+                                  {removingId === sp.speaker_id ? (
+                                    <span className="spinner-border spinner-border-sm"></span>
+                                  ) : (
+                                    <>
+                                      <i className="bi bi-trash me-1"></i>Padam
+                                    </>
+                                  )}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Presentation Details Modal */}
+      {selectedSpeaker && (
+        <div className="modal d-block modal-backdrop-react" tabIndex="-1" role="dialog" aria-modal="true">
+          <div className="modal-dialog modal-lg modal-dialog-scrollable my-4">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-easel-fill text-primary me-2"></i>
+                  Pembentangan — {selectedSpeaker.name}
+                </h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  aria-label="Tutup"
+                  onClick={() => setSelectedSpeaker(null)}
+                ></button>
+              </div>
+              <div className="modal-body">
+                <h6 className="fw-bold">{selectedSpeaker.presentation_title || 'Tiada Tajuk'}</h6>
+                {selectedSpeaker.presentation_description && (
+                  <p className="small text-body-secondary" style={{ whiteSpace: 'pre-line' }}>
+                    {selectedSpeaker.presentation_description}
+                  </p>
+                )}
+
+                <div className="d-flex flex-wrap gap-2 mb-3">
+                  {selectedSpeaker.presentation_slide_url && (
+                    <a
+                      href={selectedSpeaker.presentation_slide_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-primary btn-sm"
+                    >
+                      <i className="bi bi-file-earmark-slides me-1"></i>
+                      Buka Google Slides
+                    </a>
+                  )}
+                  {selectedSpeaker.presentation_video_url && (
+                    <a
+                      href={selectedSpeaker.presentation_video_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline-danger btn-sm"
+                    >
+                      <i className="bi bi-play-btn me-1"></i>
+                      Tonton Video
+                    </a>
+                  )}
+                </div>
+
+                {selectedSpeaker.poster_url && (
+                  <div className="border rounded p-2 bg-body-tertiary text-center">
+                    <img
+                      src={selectedSpeaker.poster_url}
+                      alt="Poster Pembentangan"
+                      className="img-fluid rounded"
+                      style={{ maxHeight: 360 }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSelectedSpeaker(null)}
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -250,36 +250,90 @@ export default function EventPage() {
                   </h2>
                   <div className="row g-2">
                     {event.speakers.map((sp) => (
-                      <div key={sp.speaker_id} className="col-sm-6">
-                        <div className="d-flex align-items-center gap-3 p-2 border rounded bg-body-tertiary h-100">
-                          {sp.image_url ? (
-                            <img
-                              src={sp.image_url}
-                              alt={sp.name}
-                              className="rounded-circle border object-fit-cover flex-shrink-0"
-                              style={{ width: 52, height: 52 }}
-                            />
-                          ) : (
-                            <span
-                              className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-                              style={{ width: 52, height: 52 }}
-                            >
-                              {sp.name.charAt(0).toUpperCase()}
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <div className="fw-bold small">{sp.name}</div>
-                            {sp.title && (
-                              <div className="text-primary small" style={{ fontSize: '0.75rem' }}>
-                                {sp.title}
-                              </div>
+                      <div key={sp.speaker_id} className="col-12">
+                        <div className="p-3 border rounded bg-body-tertiary">
+                          <div className="d-flex align-items-center gap-3">
+                            {sp.image_url ? (
+                              <img
+                                src={sp.image_url}
+                                alt={sp.name}
+                                className="rounded-circle border object-fit-cover flex-shrink-0"
+                                style={{ width: 52, height: 52 }}
+                              />
+                            ) : (
+                              <span
+                                className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                style={{ width: 52, height: 52 }}
+                              >
+                                {sp.name.charAt(0).toUpperCase()}
+                              </span>
                             )}
-                            {sp.bio && (
-                              <div className="text-body-secondary small text-truncate" title={sp.bio}>
-                                {sp.bio}
-                              </div>
-                            )}
+                            <div className="min-w-0 flex-grow-1">
+                              <div className="fw-bold small">{sp.name}</div>
+                              {sp.title && (
+                                <div className="text-primary small" style={{ fontSize: '0.75rem' }}>
+                                  {sp.title}
+                                </div>
+                              )}
+                              {sp.bio && (
+                                <div className="text-body-secondary small">{sp.bio}</div>
+                              )}
+                            </div>
                           </div>
+
+                          {(sp.presentation_title ||
+                            sp.presentation_slide_url ||
+                            sp.presentation_video_url ||
+                            sp.poster_url) && (
+                            <div className="border-top mt-2 pt-2 small">
+                              {sp.presentation_title && (
+                                <div className="fw-semibold mb-1">
+                                  <i className="bi bi-easel me-1 text-primary"></i>
+                                  {sp.presentation_title}
+                                </div>
+                              )}
+                              {sp.presentation_description && (
+                                <p className="text-body-secondary mb-2" style={{ whiteSpace: 'pre-line' }}>
+                                  {sp.presentation_description}
+                                </p>
+                              )}
+                              <div className="d-flex flex-wrap gap-2">
+                                {sp.presentation_slide_url && (
+                                  <a
+                                    href={sp.presentation_slide_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-outline-primary btn-sm py-0 px-2"
+                                  >
+                                    <i className="bi bi-file-earmark-slides me-1"></i>
+                                    Google Slides
+                                  </a>
+                                )}
+                                {sp.presentation_video_url && (
+                                  <a
+                                    href={sp.presentation_video_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-outline-danger btn-sm py-0 px-2"
+                                  >
+                                    <i className="bi bi-play-btn me-1"></i>
+                                    Video
+                                  </a>
+                                )}
+                                {sp.poster_url && (
+                                  <a
+                                    href={sp.poster_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                  >
+                                    <i className="bi bi-image me-1"></i>
+                                    Poster
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

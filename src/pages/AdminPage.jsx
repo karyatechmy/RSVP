@@ -72,6 +72,7 @@ export default function AdminPage() {
   const [admins, setAdmins] = useState([]);
   const [users, setUsers] = useState([]);
   const [speakers, setSpeakers] = useState([]);
+  const [speakerInvites, setSpeakerInvites] = useState([]);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
   const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
   const [backendOutdated, setBackendOutdated] = useState(false);
@@ -117,13 +118,12 @@ export default function AdminPage() {
       setAdmins(res.admins || []);
       setUsers(res.users || []);
       setSpeakers(res.speakers || []);
+      setSpeakerInvites(res.speakerInvites || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
       setBackendOutdated(!hasNewBackend);
       if (role !== 'SUPER_ADMIN') {
-        setActiveTab((prev) =>
-          prev === 'admins' || prev === 'users' || prev === 'speakers' ? 'dashboard' : prev
-        );
+        setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
       }
     } catch (err) {
       setError(err.message || 'Pengesahan gagal.');
@@ -133,6 +133,7 @@ export default function AdminPage() {
       setAdmins([]);
       setUsers([]);
       setSpeakers([]);
+      setSpeakerInvites([]);
       sessionStorage.removeItem(SESSION_KEY);
       setIdToken('');
     } finally {
@@ -160,6 +161,7 @@ export default function AdminPage() {
     setAdmins([]);
     setUsers([]);
     setSpeakers([]);
+    setSpeakerInvites([]);
     setError('');
     setActiveTab('dashboard');
   }
@@ -428,6 +430,23 @@ export default function AdminPage() {
                   </button>
                 </li>
 
+                <li className="nav-item">
+                  <button
+                    type="button"
+                    onClick={() => selectNavTab('speakers')}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'speakers' ? 'active' : ''
+                      }`}
+                  >
+                    <i className="nav-icon bi bi-mic"></i>
+                    <p>
+                      Speaker &amp; Jemputan
+                      <span className="nav-badge badge text-bg-success">
+                        {isSuperAdmin ? speakers.length : speakerInvites.length}
+                      </span>
+                    </p>
+                  </button>
+                </li>
+
                 {isSuperAdmin && (
                   <>
                     <li className="nav-header">KAWALAN SUPER ADMIN</li>
@@ -442,21 +461,6 @@ export default function AdminPage() {
                         <p>
                           Peserta &amp; Acara
                           <span className="nav-badge badge text-bg-info">{users.length}</span>
-                        </p>
-                      </button>
-                    </li>
-
-                    <li className="nav-item">
-                      <button
-                        type="button"
-                        onClick={() => selectNavTab('speakers')}
-                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'speakers' ? 'active' : ''
-                          }`}
-                      >
-                        <i className="nav-icon bi bi-mic"></i>
-                        <p>
-                          Speaker / Tetamu
-                          <span className="nav-badge badge text-bg-success">{speakers.length}</span>
                         </p>
                       </button>
                     </li>
@@ -871,12 +875,16 @@ export default function AdminPage() {
                 <UserParticipationPanel users={users} analytics={analytics} />
               )}
 
-              {/* TAB 4: SUPER_ADMIN SPEAKERS */}
-              {activeTab === 'speakers' && isSuperAdmin && (
+              {/* TAB 4: SPEAKERS & DYNAMIC INVITE LINKS */}
+              {activeTab === 'speakers' && (
                 <SpeakersPanel
                   idToken={idToken}
+                  isSuperAdmin={isSuperAdmin}
+                  events={events}
                   speakers={speakers}
+                  invites={speakerInvites}
                   onSpeakersUpdated={(updated) => setSpeakers(updated)}
+                  onInvitesUpdated={(updated) => setSpeakerInvites(updated)}
                 />
               )}
 

@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'r
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import EventPage from './pages/EventPage';
+import SpeakerInvitePage from './pages/SpeakerInvitePage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
@@ -55,6 +56,7 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/event/:eventId" element={<EventPage />} />
+          <Route path="/speaker-invite/:token" element={<SpeakerInvitePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
