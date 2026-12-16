@@ -27,6 +27,7 @@ export default function SpeakersPanel({
 
   // Dynamic Invite Link Generator (SUPER_ADMIN & ADMIN)
   const [inviteType, setInviteType] = useState('SPEAKER');
+  const [topicType, setTopicType] = useState('VOTE');
   const [inviteEventId, setInviteEventId] = useState(() =>
     !isSuperAdmin && events.length > 0 ? events[0].event_id : ''
   );
@@ -101,6 +102,7 @@ export default function SpeakersPanel({
     try {
       const res = await adminCreateSpeakerInvite(idToken, {
         inviteType,
+        topicType: inviteType === 'SPEAKER' ? topicType : 'KHAS',
         eventId: inviteEventId,
         label: inviteLabel.trim(),
         expiresInDays: Number(expiresInDays) || 7,
@@ -169,7 +171,7 @@ export default function SpeakersPanel({
                 </p>
 
                 <div className="row g-2 mb-3">
-                  <div className="col-sm-6">
+                  <div className="col-sm-4">
                     <label className="form-label small fw-semibold">Jenis Jemputan</label>
                     <select
                       className="form-select form-select-sm"
@@ -177,10 +179,23 @@ export default function SpeakersPanel({
                       onChange={(e) => setInviteType(e.target.value)}
                     >
                       <option value="SPEAKER">SPEAKER (+ Pembentangan)</option>
-                      <option value="GUEST">TETAMU KHAS (Profil Sahaja)</option>
+                      <option value="GUEST">TETAMU KHAS</option>
                     </select>
                   </div>
-                  <div className="col-sm-6">
+                  {inviteType === 'SPEAKER' && (
+                    <div className="col-sm-4">
+                      <label className="form-label small fw-semibold">Undian Topik</label>
+                      <select
+                        className="form-select form-select-sm"
+                        value={topicType}
+                        onChange={(e) => setTopicType(e.target.value)}
+                      >
+                        <option value="VOTE">VOTE (Perlu Undi)</option>
+                        <option value="KHAS">KHAS (Tanpa Undi)</option>
+                      </select>
+                    </div>
+                  )}
+                  <div className={inviteType === 'SPEAKER' ? 'col-sm-4' : 'col-sm-8'}>
                     <label className="form-label small fw-semibold">Tempoh Sah</label>
                     <select
                       className="form-select form-select-sm"

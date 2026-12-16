@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getEvent, submitRsvp } from '../lib/api';
-import { formatEventSchedule } from '../lib/calendar';
+import { decodeJwtPayload, formatEventSchedule } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
 import AttendeeAvatarStack from '../components/AttendeeAvatarStack';
+import { USER_SESSION_KEY } from './LoginPage';
 
 const RSVP_OPTIONS = [
   { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
@@ -22,10 +23,19 @@ export default function EventPage() {
   const [attendeesPreview, setAttendeesPreview] = useState([]);
 
   const [authTab, setAuthTab] = useState('GOOGLE');
-  const [idToken, setIdToken] = useState('');
-  const [googleUser, setGoogleUser] = useState(null);
-  const [attendeeName, setAttendeeName] = useState('');
-  const [attendeeEmail, setAttendeeEmail] = useState('');
+  const [idToken, setIdToken] = useState(() => sessionStorage.getItem(USER_SESSION_KEY) || '');
+  const [googleUser, setGoogleUser] = useState(() => {
+    const saved = sessionStorage.getItem(USER_SESSION_KEY);
+    return saved ? decodeJwtPayload(saved) : null;
+  });
+  const [attendeeName, setAttendeeName] = useState(() => {
+    const saved = sessionStorage.getItem(USER_SESSION_KEY);
+    return (saved && decodeJwtPayload(saved)?.name) || '';
+  });
+  const [attendeeEmail, setAttendeeEmail] = useState(() => {
+    const saved = sessionStorage.getItem(USER_SESSION_KEY);
+    return (saved && decodeJwtPayload(saved)?.email) || '';
+  });
   const [attendeePhone, setAttendeePhone] = useState('');
 
   const [rsvpStatus, setRsvpStatus] = useState('GOING');
@@ -88,6 +98,7 @@ export default function EventPage() {
   }, [fetchEvent]);
 
   const handleGoogleSuccess = useCallback((credential, profile) => {
+    sessionStorage.setItem(USER_SESSION_KEY, credential);
     setIdToken(credential);
     setGoogleUser(profile);
     if (profile?.name) setAttendeeName(profile.name);

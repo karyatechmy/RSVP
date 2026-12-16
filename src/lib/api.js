@@ -98,8 +98,8 @@ export function adminSendWasapla(idToken, eventId, rsvpIds, customMessage = '') 
   return postAction('adminSendWasapla', { idToken, eventId, rsvpIds, customMessage });
 }
 
-export function adminAddAdmin(idToken, email) {
-  return postAction('adminAddAdmin', { idToken, email });
+export function adminAddAdmin(idToken, email, role = 'ADMIN') {
+  return postAction('adminAddAdmin', { idToken, email, role });
 }
 
 export function adminRemoveAdmin(idToken, email) {
@@ -124,4 +124,32 @@ export function adminRevokeSpeakerInvite(idToken, inviteId) {
 
 export function submitSpeakerInvite(token, speaker) {
   return postAction('submitSpeakerInvite', { token, speaker });
+}
+
+export function adminVoteTopic(idToken, speakerId, vote, comment = '') {
+  return postAction('adminVoteTopic', { idToken, speakerId, vote, comment });
+}
+
+export function adminUpdateSpeakerTopicType(idToken, speakerId, topicType) {
+  return postAction('adminUpdateSpeakerTopicType', { idToken, speakerId, topicType });
+}
+
+export function adminCreateSpecialQr(idToken, eventId, title, points) {
+  return postAction('adminCreateSpecialQr', { idToken, eventId, title, points });
+}
+
+export function adminToggleSpecialQr(idToken, qrId, status) {
+  return postAction('adminToggleSpecialQr', { idToken, qrId, status });
+}
+
+export function userGetPoints(idToken) {
+  return postAction('userGetPoints', { idToken });
+}
+
+export function userCheckinEvent(idToken, eventId) {
+  return postAction('userCheckinEvent', { idToken, eventId });
+}
+
+export function userClaimSpecialQr(idToken, qrId) {
+  return postAction('userClaimSpecialQr', { idToken, qrId });
 }

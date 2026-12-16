@@ -25,10 +25,17 @@ export default function Navbar() {
           )}
           <Link
             to="/"
-            className={`btn btn-sm ${!isAdmin ? 'btn-primary' : 'btn-outline-light'}`}
+            className={`btn btn-sm ${!isAdmin && location.pathname === '/' ? 'btn-primary' : 'btn-outline-light'}`}
           >
             <i className="bi bi-house-door me-1"></i>
             Utama
+          </Link>
+          <Link
+            to="/login"
+            className={`btn btn-sm ${location.pathname === '/login' ? 'btn-warning' : 'btn-outline-warning'}`}
+          >
+            <i className="bi bi-award me-1"></i>
+            Log Masuk / Mata
           </Link>
         </div>
       </div>

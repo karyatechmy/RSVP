@@ -39,6 +39,16 @@ export function buildSpeakerInviteUrl(token) {
   return `${base}#/speaker-invite/${encodeURIComponent(token)}`;
 }
 
+export function buildEventCheckinUrl(eventId) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}#/checkin/${encodeURIComponent(eventId)}`;
+}
+
+export function buildSpecialQrUrl(qrId) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}#/claim-qr/${encodeURIComponent(qrId)}`;
+}
+
 export function formatEventSchedule(event) {
   if (!event || !event.event_date) return '';
   const startDate = event.event_date;
