@@ -1889,9 +1889,9 @@ function buildUserParticipations_(ss, scopedRsvps, visibleEventMap) {
   }
 
   list.sort(function (a, b) {
-    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
-    if (b.event_count !== a.event_count) return b.event_count - a.event_count;
-    return String(b.last_rsvp_at || '').localeCompare(String(a.last_rsvp_at || ''));
+    var cmp = String(b.last_rsvp_at || '').localeCompare(String(a.last_rsvp_at || ''));
+    if (cmp !== 0) return cmp;
+    return b.event_count - a.event_count;
   });
 
   return list;

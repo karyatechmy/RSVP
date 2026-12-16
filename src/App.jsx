@@ -39,7 +39,7 @@ function AppLayout() {
           <div className="login-page bg-body-secondary min-vh-100">
             <div className="text-center">
               <div className="spinner-border text-primary mb-2" role="status"></div>
-              <p className="small text-body-secondary mb-0">Memuatkan AdminLTE...</p>
+              <p className="small text-body-secondary mb-0">Memuatkan Portal Admin...</p>
             </div>
           </div>
         }
