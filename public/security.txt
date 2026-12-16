@@ -1,0 +1,4 @@
+Contact: https://github.com/karyatechmy/RSVP/security/advisories/new
+Expires: 2027-12-31T00:00:00.000Z
+Preferred-Languages: ms, en
+Canonical: https://karyatechmy.github.io/RSVP/.well-known/security.txt

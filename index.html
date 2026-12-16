@@ -3,24 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RSVP Portal — Pengurusan Acara &amp; Kehadiran</title>
+    <title>RSVP Portal Malaysia — Pengurusan Acara &amp; Kehadiran</title>
     <meta
       name="description"
-      content="Portal pendaftaran acara dan pengesahan kehadiran (RSVP) dalam talian. Semak jadual acara, penceramah, lokasi Google Maps, dan daftar kehadiran dengan mudah."
+      content="Portal pendaftaran acara (RSVP) dalam talian di Malaysia. Semak jadual, penceramah, lokasi Google Maps dan daftar kehadiran."
     />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: http:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com; frame-src https://accounts.google.com;"
+    />
+    <meta name="theme-color" content="#0d6efd" />
+
+    <link rel="canonical" href="https://karyatechmy.github.io/RSVP/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="https://karyatechmy.github.io/RSVP/sitemap.xml" />
+    <link rel="icon" href="./favicon.ico" sizes="48x48" />
+    <link rel="icon" href="./icon-48.png" type="image/png" sizes="48x48" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="./manifest.json" />
+
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="RSVP Portal — Pengurusan Acara &amp; Kehadiran" />
+    <meta property="og:locale" content="ms_MY" />
+    <meta property="og:url" content="https://karyatechmy.github.io/RSVP/" />
+    <meta property="og:title" content="RSVP Portal Malaysia — Pengurusan Acara &amp; Kehadiran" />
     <meta
       property="og:description"
-      content="Semak acara aktif, jadual, lokasi Google Maps, maklumat penceramah dan daftar RSVP secara dalam talian."
+      content="Portal pendaftaran acara (RSVP) dalam talian di Malaysia. Semak jadual, penceramah, lokasi Google Maps dan daftar kehadiran."
     />
+    <meta property="og:image" content="https://karyatechmy.github.io/RSVP/og-image.png" />
+
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="RSVP Portal — Pengurusan Acara &amp; Kehadiran" />
+    <meta name="twitter:title" content="RSVP Portal Malaysia — Pengurusan Acara &amp; Kehadiran" />
     <meta
       name="twitter:description"
-      content="Semak acara aktif, jadual, lokasi Google Maps, maklumat penceramah dan daftar RSVP secara dalam talian."
+      content="Portal pendaftaran acara (RSVP) dalam talian di Malaysia. Semak jadual, penceramah, lokasi Google Maps dan daftar kehadiran."
     />
+    <meta name="twitter:image" content="https://karyatechmy.github.io/RSVP/og-image.png" />
 
     <link rel="dns-prefetch" href="https://script.google.com" />
     <link rel="preconnect" href="https://script.google.com" crossorigin />
@@ -34,9 +54,85 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "RSVP Portal",
-        "description": "Portal pendaftaran pelbagai acara dan pengesahan kehadiran (RSVP) dalam talian."
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://karyatechmy.github.io/RSVP/#organization",
+            "name": "RSVP Portal Malaysia",
+            "url": "https://karyatechmy.github.io/RSVP/",
+            "logo": "https://karyatechmy.github.io/RSVP/apple-touch-icon.png",
+            "description": "Platform pengurusan pendaftaran pelbagai acara (Multi-Event RSVP), jemputan penceramah, kod QR kehadiran, dan notifikasi WhatsApp automatik di Malaysia.",
+            "areaServed": "Malaysia"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://karyatechmy.github.io/RSVP/#website",
+            "url": "https://karyatechmy.github.io/RSVP/",
+            "name": "RSVP Portal Malaysia",
+            "inLanguage": "ms-MY",
+            "publisher": {
+              "@id": "https://karyatechmy.github.io/RSVP/#organization"
+            },
+            "description": "Portal pendaftaran pelbagai acara dan pengesahan kehadiran (RSVP) dalam talian."
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://karyatechmy.github.io/RSVP/#breadcrumb",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Utama",
+                "item": "https://karyatechmy.github.io/RSVP/"
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Macam mana cara peserta sahkan kehadiran guna sistem RSVP ini?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Peserta cuma perlu buka pautan acara, pilih status Hadir, Mungkin, atau Tidak Hadir, dan sahkan menggunakan akaun Google atau emel dalam masa kurang 30 saat."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Boleh ke penganjur hantar pengesahan WhatsApp automatik selepas peserta daftar?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ya, penganjur hanya perlu aktifkan tetapan Auto-Reply WhatsApp pada acara tersebut untuk menghantar mesej pengesahan terus ke nombor telefon peserta."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Macam mana penganjur nak rekod kehadiran peserta di pintu masuk majlis?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Penganjur boleh muat turun QR Check-In daripada papan pemuka Admin; peserta hanya imbas QR tersebut di lokasi untuk merekodkan kehadiran dan mengumpul mata ganjaran."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Boleh ke seorang peserta mendaftar lebih daripada satu acara?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Boleh, sistem menyokong pendaftaran pelbagai acara menggunakan akaun Google atau emel yang sama tanpa bertindih dengan rekod acara lain."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Bagaimana cara penceramah menghantar tajuk, slaid, dan poster pembentangan mereka?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Admin hanya perlu jana pautan jemputan dinamik dan kongsikan kepada penceramah untuk mereka isi profil serta pautan Google Slides, video, dan poster terus ke sistem."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
 
@@ -44,7 +140,59 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body class="bg-body-tertiary">
-    <div id="root"></div>
+    <div id="root">
+      <header class="bg-dark text-white py-3">
+        <div class="container d-flex justify-content-between align-items-center">
+          <a href="./" class="text-white text-decoration-none fw-bold">RSVP Portal Malaysia</a>
+          <nav aria-label="Navigasi Utama" class="d-flex gap-3">
+            <a href="./" class="text-white text-decoration-none">Utama</a>
+            <a href="#events" class="text-white text-decoration-none">Acara Aktif</a>
+            <a href="#about" class="text-white text-decoration-none">Tentang</a>
+            <a href="#faq" class="text-white text-decoration-none">Soalan Lazim</a>
+          </nav>
+        </div>
+      </header>
+      <main class="container py-5">
+        <h1>Portal Pendaftaran Acara (RSVP) Malaysia</h1>
+        <p>
+          Sistem RSVP acara dalam talian untuk seminar korporat, persidangan, bengkel, dan majlis rasmi di Malaysia.
+          Penganjur boleh mengurus jemputan pelbagai acara, pengesahan Google SSO, kod QR kehadiran, serta notifikasi WhatsApp automatik.
+        </p>
+        <section id="events">
+          <h2>Acara Dibuka untuk RSVP</h2>
+          <p>Pilih acara aktif atau masukkan ID acara untuk mengesahkan kehadiran anda secara dalam talian.</p>
+        </section>
+        <section id="about">
+          <h2>Tentang RSVP Portal Malaysia</h2>
+          <p>
+            RSVP Portal Malaysia ialah platform pendaftaran pelbagai acara berasaskan awan untuk penganjur seminar,
+            persidangan, bengkel, dan majlis korporat di Kuantan, Pahang, Lembah Klang serta seluruh Malaysia.
+          </p>
+          <p>
+            Platform ini menyokong pengesahan Google SSO dan emel, kod QR check-in kehadiran berserta mata ganjaran peserta,
+            borang jemputan dinamik penceramah (Google Slides, video, poster), serta penyegerakan masa nyata.
+          </p>
+        </section>
+        <section id="faq">
+          <h2>Soalan Lazim (FAQ)</h2>
+          <h3>Bagaimana cara peserta mengesahkan kehadiran menggunakan sistem RSVP ini?</h3>
+          <p>
+            Peserta cuma perlu buka pautan acara, pilih status Hadir, Mungkin, atau Tidak Hadir, dan sahkan menggunakan akaun Google atau emel dalam masa kurang 30 saat.
+          </p>
+          <h3>Apakah kelebihan QR Check-In dan notifikasi WhatsApp automatik?</h3>
+          <p>
+            Penganjur boleh memuat turun QR Check-In untuk diimbas peserta di pintu masuk majlis bagi merekod kehadiran serta mengumpul mata ganjaran, manakala mesej pengesahan WhatsApp dihantar secara automatik.
+          </p>
+          <h3>Bagaimana penceramah menghantar tajuk, slaid, dan poster pembentangan?</h3>
+          <p>
+            Penganjur menjana pautan jemputan dinamik selamat untuk penceramah mengisi profil, tajuk, diskripsi, pautan Google Slides, video, dan poster terus ke halaman acara.
+          </p>
+        </section>
+      </main>
+      <footer class="border-top py-3 text-center small">
+        <p>Sistem RSVP Pelbagai Acara &bull; Powered by Serverless</p>
+      </footer>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

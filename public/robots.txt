@@ -1,17 +1,29 @@
 User-agent: *
 Allow: /
+Disallow: /#/admin
 
-# AI Crawlers (GEO / AIO)
-User-agent: GPTBot
+User-agent: OAI-SearchBot
 Allow: /
+Disallow: /#/admin
 
-User-agent: Google-Extended
+User-agent: Claude-SearchBot
 Allow: /
+Disallow: /#/admin
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /#/admin
+
+User-agent: GPTBot
+Allow: /
+Disallow: /#/admin
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /#/admin
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /#/admin
 
-Sitemap: ./sitemap.xml
+Sitemap: https://karyatechmy.github.io/RSVP/sitemap.xml
