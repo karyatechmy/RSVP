@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { userGetPoints } from '../lib/api';
+import { userGetPoints, userUpdateProfile } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import QrCameraScanner from '../components/QrCameraScanner';
 
 export const USER_SESSION_KEY = 'rsvp_user_token';
 
@@ -13,6 +14,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [qrInput, setQrInput] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profName, setProfName] = useState('');
+  const [profPhone, setProfPhone] = useState('');
+  const [profOrg, setProfOrg] = useState('');
+  const [profTitle, setProfTitle] = useState('');
+  const [profBio, setProfBio] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState('');
   const navigate = useNavigate();
 
   const loadUserPoints = useCallback(async (token) => {
@@ -22,6 +32,11 @@ export default function LoginPage() {
     try {
       const res = await userGetPoints(token);
       setUser(res.user);
+      setProfName(res.user?.name || '');
+      setProfPhone(res.user?.phone || '');
+      setProfOrg(res.user?.organization || '');
+      setProfTitle(res.user?.job_title || '');
+      setProfBio(res.user?.bio || '');
       setTotalPoints(res.totalPoints || 0);
       setTransactions(res.transactions || []);
     } catch (err) {
@@ -53,26 +68,63 @@ export default function LoginPage() {
     setTransactions([]);
   }
 
+  const processQrValue = useCallback(
+    (value) => {
+      const raw = String(value || '').trim();
+      if (!raw) return;
+
+      const checkinMatch = raw.match(/#\/checkin\/([^/?#]+)/i);
+      if (checkinMatch) {
+        navigate(`/checkin/${checkinMatch[1]}`);
+        return;
+      }
+      const claimMatch = raw.match(/#\/claim-qr\/([^/?#]+)/i);
+      if (claimMatch) {
+        navigate(`/claim-qr/${claimMatch[1]}`);
+        return;
+      }
+      if (raw.toLowerCase().startsWith('spqr-')) {
+        navigate(`/claim-qr/${encodeURIComponent(raw)}`);
+      } else {
+        navigate(`/checkin/${encodeURIComponent(raw)}`);
+      }
+    },
+    [navigate]
+  );
+
   function handleManualClaim(e) {
     e.preventDefault();
-    const raw = qrInput.trim();
-    if (!raw) return;
+    processQrValue(qrInput);
+  }
 
-    // Support full URL (#/checkin/..., #/claim-qr/...) or raw spqr-... / eventId
-    const checkinMatch = raw.match(/#\/checkin\/([^/?#]+)/i);
-    if (checkinMatch) {
-      navigate(`/checkin/${checkinMatch[1]}`);
-      return;
-    }
-    const claimMatch = raw.match(/#\/claim-qr\/([^/?#]+)/i);
-    if (claimMatch) {
-      navigate(`/claim-qr/${claimMatch[1]}`);
-      return;
-    }
-    if (raw.toLowerCase().startsWith('spqr-')) {
-      navigate(`/claim-qr/${encodeURIComponent(raw)}`);
-    } else {
-      navigate(`/checkin/${encodeURIComponent(raw)}`);
+  const handleCameraScan = useCallback(
+    (data) => {
+      setScanning(false);
+      processQrValue(data);
+    },
+    [processQrValue]
+  );
+
+  async function handleSaveProfile(e) {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileMsg('');
+    try {
+      const res = await userUpdateProfile(idToken, {
+        name: profName.trim(),
+        phone: profPhone.trim(),
+        organization: profOrg.trim(),
+        job_title: profTitle.trim(),
+        bio: profBio.trim(),
+      });
+      setUser(res.user);
+      setEditingProfile(false);
+      setProfileMsg('Profil berjaya dikemas kini.');
+      setTimeout(() => setProfileMsg(''), 3000);
+    } catch (err) {
+      alert(err.message || 'Gagal mengemas kini profil.');
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -136,17 +188,30 @@ export default function LoginPage() {
                 <div>
                   <h1 className="h5 fw-bold mb-0">{user?.name || 'Peserta'}</h1>
                   <div className="small text-body-secondary">{user?.email}</div>
+                  {(user?.job_title || user?.organization) && (
+                    <div className="small text-body-secondary">
+                      {[user.job_title, user.organization].filter(Boolean).join(' • ')}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="d-flex align-items-center gap-3">
-                <div className="text-end">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <div className="text-end me-2">
                   <div className="small text-body-secondary">Jumlah Mata Terkumpul</div>
                   <div className="h3 fw-bold text-primary mb-0">
                     <i className="bi bi-star-fill text-warning me-1"></i>
                     {totalPoints} Mata
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile((prev) => !prev)}
+                  className="btn btn-outline-primary btn-sm"
+                >
+                  <i className="bi bi-pencil-square me-1"></i>
+                  Edit Profil
+                </button>
                 <button
                   type="button"
                   onClick={() => loadUserPoints(idToken)}
@@ -166,6 +231,84 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
+
+          {profileMsg && (
+            <div className="alert alert-success py-2 small mb-3">{profileMsg}</div>
+          )}
+
+          {editingProfile && (
+            <form onSubmit={handleSaveProfile} className="card shadow-sm mb-4 border-primary">
+              <div className="card-header bg-primary-subtle fw-bold small">
+                <i className="bi bi-person-lines-fill me-1"></i>
+                Kemaskini Profil Saya
+              </div>
+              <div className="card-body">
+                <div className="row g-2 mb-2">
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">Nama Penuh *</label>
+                    <input
+                      type="text"
+                      required
+                      className="form-control form-control-sm"
+                      value={profName}
+                      onChange={(e) => setProfName(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">No. Telefon</label>
+                    <input
+                      type="tel"
+                      className="form-control form-control-sm font-monospace"
+                      value={profPhone}
+                      onChange={(e) => setProfPhone(e.target.value)}
+                      placeholder="01212345678"
+                    />
+                  </div>
+                </div>
+                <div className="row g-2 mb-2">
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">Organisasi / Syarikat</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={profOrg}
+                      onChange={(e) => setProfOrg(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label small fw-semibold">Jawatan</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={profTitle}
+                      onChange={(e) => setProfTitle(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold">Bio / Catatan</label>
+                  <textarea
+                    rows={2}
+                    className="form-control form-control-sm"
+                    value={profBio}
+                    onChange={(e) => setProfBio(e.target.value)}
+                  />
+                </div>
+                <div className="d-flex justify-content-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(false)}
+                    className="btn btn-outline-secondary btn-sm"
+                  >
+                    Batal
+                  </button>
+                  <button type="submit" disabled={savingProfile} className="btn btn-primary btn-sm">
+                    {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
 
           {/* Points Guide & Manual QR Claim */}
           <div className="row g-3 mb-4">
@@ -195,25 +338,40 @@ export default function LoginPage() {
               <div className="card h-100 shadow-sm">
                 <div className="card-header bg-white fw-bold small">
                   <i className="bi bi-qr-code-scan text-success me-1"></i>
-                  Tebus Kod QR / Check-In Secara Manual
+                  Imbas QR / Tebus Kod
                 </div>
-                <form onSubmit={handleManualClaim} className="card-body">
-                  <p className="small text-body-secondary mb-2">
-                    Masukkan ID QR khas (cth: <code>spqr-...</code>), ID acara untuk check-in, atau tampal pautan QR:
-                  </p>
-                  <div className="input-group input-group-sm">
-                    <input
-                      type="text"
-                      className="form-control font-monospace"
-                      value={qrInput}
-                      onChange={(e) => setQrInput(e.target.value)}
-                      placeholder="spqr-... atau tech-summit-2026"
+                <div className="card-body">
+                  {scanning ? (
+                    <QrCameraScanner
+                      onScan={handleCameraScan}
+                      onClose={() => setScanning(false)}
                     />
-                    <button type="submit" className="btn btn-success">
-                      Tebus
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setScanning(true)}
+                      className="btn btn-primary btn-sm w-100 mb-3"
+                    >
+                      <i className="bi bi-camera-fill me-2"></i>
+                      Buka Kamera Imbas QR
                     </button>
-                  </div>
-                </form>
+                  )}
+
+                  <form onSubmit={handleManualClaim}>
+                    <div className="input-group input-group-sm">
+                      <input
+                        type="text"
+                        className="form-control font-monospace"
+                        value={qrInput}
+                        onChange={(e) => setQrInput(e.target.value)}
+                        placeholder="Masukkan kod manual..."
+                      />
+                      <button type="submit" className="btn btn-success">
+                        Tebus
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
             </div>
           </div>

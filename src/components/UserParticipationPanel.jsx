@@ -1,9 +1,81 @@
 import { useMemo, useState } from 'react';
+import { adminAdjustUserPoints, adminUpdateUserProfile } from '../lib/api';
 
-export default function UserParticipationPanel({ users, analytics }) {
+export default function UserParticipationPanel({ idToken, users, analytics, onUsersUpdated }) {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('ALL'); // 'ALL' | 'MULTI' | 'SINGLE'
   const [selectedUser, setSelectedUser] = useState(null);
+  const [editingUser, setEditingUser] = useState(null);
+
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editOrg, setEditOrg] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [adjPoints, setAdjPoints] = useState('5');
+  const [adjReason, setAdjReason] = useState('');
+  const [savingPoints, setSavingPoints] = useState(false);
+  const [modalMsg, setModalMsg] = useState({ type: '', text: '' });
+
+  function openEditUserModal(u) {
+    setEditingUser(u);
+    setEditName(u.attendee_name || '');
+    setEditPhone(u.attendee_phone || '');
+    setEditOrg(u.organization || '');
+    setEditTitle(u.job_title || '');
+    setEditBio(u.bio || '');
+    setAdjPoints('5');
+    setAdjReason('');
+    setModalMsg({ type: '', text: '' });
+  }
+
+  async function handleSaveUserProfile(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingProfile(true);
+    setModalMsg({ type: '', text: '' });
+    try {
+      const res = await adminUpdateUserProfile(idToken, editingUser.attendee_email, {
+        name: editName.trim(),
+        phone: editPhone.trim(),
+        organization: editOrg.trim(),
+        job_title: editTitle.trim(),
+        bio: editBio.trim(),
+      });
+      if (onUsersUpdated) onUsersUpdated(res.users || []);
+      setModalMsg({ type: 'success', text: 'Profil pengguna berjaya dikemas kini.' });
+    } catch (err) {
+      setModalMsg({ type: 'danger', text: err.message || 'Gagal mengemas kini profil.' });
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleAdjustPoints(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingPoints(true);
+    setModalMsg({ type: '', text: '' });
+    try {
+      const res = await adminAdjustUserPoints(
+        idToken,
+        editingUser.attendee_email,
+        Number(adjPoints),
+        adjReason.trim()
+      );
+      if (onUsersUpdated) onUsersUpdated(res.users || []);
+      const updated = (res.users || []).find((x) => x.attendee_email === editingUser.attendee_email);
+      if (updated) setEditingUser(updated);
+      setAdjReason('');
+      setModalMsg({ type: 'success', text: 'Mata pengguna berjaya dikemas kini.' });
+    } catch (err) {
+      setModalMsg({ type: 'danger', text: err.message || 'Gagal melaras mata.' });
+    } finally {
+      setSavingPoints(false);
+    }
+  }
 
   const summary = analytics?.summary || {};
 
@@ -125,11 +197,12 @@ export default function UserParticipationPanel({ users, analytics }) {
                   <tr>
                     <th className="ps-3">Peserta</th>
                     <th>Telefon</th>
+                    <th className="text-center">Mata</th>
                     <th className="text-center">Jumlah Acara Masuk</th>
                     <th className="text-center">Hadir / Mungkin / Tidak</th>
                     <th>Kaedah</th>
                     <th>Kemaskini Terakhir</th>
-                    <th className="text-end pe-3">Butiran</th>
+                    <th className="text-end pe-3">Tindakan</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -138,8 +211,19 @@ export default function UserParticipationPanel({ users, analytics }) {
                       <td className="ps-3">
                         <div className="fw-semibold">{u.attendee_name || '—'}</div>
                         <div className="text-body-secondary">{u.attendee_email}</div>
+                        {(u.job_title || u.organization) && (
+                          <div className="text-body-secondary" style={{ fontSize: 11 }}>
+                            {[u.job_title, u.organization].filter(Boolean).join(' • ')}
+                          </div>
+                        )}
                       </td>
                       <td className="font-monospace">{u.attendee_phone || '—'}</td>
+                      <td className="text-center">
+                        <span className="badge text-bg-warning">
+                          <i className="bi bi-star-fill me-1"></i>
+                          {u.total_points || 0}
+                        </span>
+                      </td>
                       <td className="text-center">
                         <span
                           className={`badge rounded-pill ${
@@ -169,14 +253,25 @@ export default function UserParticipationPanel({ users, analytics }) {
                         {u.last_rsvp_at ? String(u.last_rsvp_at).slice(0, 10) : '—'}
                       </td>
                       <td className="text-end pe-3">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedUser(u)}
-                          className="btn btn-outline-primary btn-sm py-0 px-2"
-                        >
-                          <i className="bi bi-eye me-1"></i>
-                          Lihat Acara
-                        </button>
+                        <div className="d-inline-flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditUserModal(u)}
+                            className="btn btn-outline-secondary btn-sm py-0 px-2"
+                            title="Edit Profil & Tambah Mata"
+                          >
+                            <i className="bi bi-pencil-square me-1"></i>
+                            Edit / Mata
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUser(u)}
+                            className="btn btn-outline-primary btn-sm py-0 px-2"
+                          >
+                            <i className="bi bi-eye me-1"></i>
+                            Acara
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -186,6 +281,138 @@ export default function UserParticipationPanel({ users, analytics }) {
           )}
         </div>
       </div>
+
+      {/* Modal: Edit User Profile & Adjust Points */}
+      {editingUser && (
+        <div className="modal d-block modal-backdrop-react" tabIndex="-1" role="dialog" aria-modal="true">
+          <div className="modal-dialog modal-lg modal-dialog-scrollable my-4">
+            <div className="modal-content">
+              <div className="modal-header">
+                <div>
+                  <h5 className="modal-title fw-bold mb-0">
+                    Edit Profil &amp; Mata — {editingUser.attendee_name || editingUser.attendee_email}
+                  </h5>
+                  <small className="text-body-secondary">
+                    {editingUser.attendee_email} &bull; Mata Semasa:{' '}
+                    <strong>{editingUser.total_points || 0}</strong>
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="btn-close"
+                  aria-label="Tutup"
+                  onClick={() => setEditingUser(null)}
+                ></button>
+              </div>
+              <div className="modal-body">
+                {modalMsg.text && (
+                  <div className={`alert alert-${modalMsg.type} py-2 small`}>{modalMsg.text}</div>
+                )}
+
+                <form onSubmit={handleSaveUserProfile} className="mb-4">
+                  <h6 className="fw-bold small border-bottom pb-2 mb-3">Maklumat Profil Pengguna</h6>
+                  <div className="row g-2 mb-2">
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">Nama Penuh</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">No. Telefon</label>
+                      <input
+                        type="tel"
+                        className="form-control form-control-sm font-monospace"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="row g-2 mb-2">
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">Organisasi</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={editOrg}
+                        onChange={(e) => setEditOrg(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">Jawatan</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Bio / Catatan</label>
+                    <textarea
+                      rows={2}
+                      className="form-control form-control-sm"
+                      value={editBio}
+                      onChange={(e) => setEditBio(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" disabled={savingProfile} className="btn btn-primary btn-sm">
+                    {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+                  </button>
+                </form>
+
+                <form onSubmit={handleAdjustPoints} className="border-top pt-3">
+                  <h6 className="fw-bold small mb-2">
+                    <i className="bi bi-star-fill text-warning me-1"></i>
+                    Tambah / Laras Mata Ganjaran
+                  </h6>
+                  <div className="row g-2 align-items-end">
+                    <div className="col-sm-3">
+                      <label className="form-label small fw-semibold">Mata (+/-)</label>
+                      <input
+                        type="number"
+                        required
+                        className="form-control form-control-sm"
+                        value={adjPoints}
+                        onChange={(e) => setAdjPoints(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label className="form-label small fw-semibold">Sebab / Keterangan *</label>
+                      <input
+                        type="text"
+                        required
+                        className="form-control form-control-sm"
+                        value={adjReason}
+                        onChange={(e) => setAdjReason(e.target.value)}
+                        placeholder="cth: Bonus Cabutan Bertuah / Pemenang Kuiz"
+                      />
+                    </div>
+                    <div className="col-sm-3">
+                      <button type="submit" disabled={savingPoints} className="btn btn-warning btn-sm w-100 fw-semibold">
+                        {savingPoints ? 'Menyimpan...' : 'Kemas Kini Mata'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditingUser(null)}
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Inspect All Events Joined by Selected User */}
       {selectedUser && (

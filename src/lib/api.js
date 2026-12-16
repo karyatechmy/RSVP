@@ -78,6 +78,10 @@ export function adminGetDashboard(idToken) {
   return postAction('adminListEvents', { idToken });
 }
 
+export function adminPreviewEvent(idToken, eventId) {
+  return postAction('adminPreviewEvent', { idToken, eventId });
+}
+
 export function adminListEvents(idToken) {
   return adminGetDashboard(idToken);
 }
@@ -144,6 +148,18 @@ export function adminToggleSpecialQr(idToken, qrId, status) {
 
 export function userGetPoints(idToken) {
   return postAction('userGetPoints', { idToken });
+}
+
+export function userUpdateProfile(idToken, profile) {
+  return postAction('userUpdateProfile', { idToken, profile });
+}
+
+export function adminUpdateUserProfile(idToken, email, profile) {
+  return postAction('adminUpdateUserProfile', { idToken, email, profile });
+}
+
+export function adminAdjustUserPoints(idToken, email, points, reason) {
+  return postAction('adminAdjustUserPoints', { idToken, email, points, reason });
 }
 
 export function userCheckinEvent(idToken, eventId) {
