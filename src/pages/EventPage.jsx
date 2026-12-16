@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getEvent, submitRsvp } from '../lib/api';
+import { adminPreviewEvent, getEvent, submitRsvp } from '../lib/api';
 import { decodeJwtPayload, formatEventSchedule } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
@@ -19,6 +19,7 @@ export default function EventPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [event, setEvent] = useState(null);
+  const [isPreview, setIsPreview] = useState(false);
   const [counts, setCounts] = useState({ going: 0, maybe: 0, notGoing: 0, total: 0 });
   const [attendeesPreview, setAttendeesPreview] = useState([]);
 
@@ -64,6 +65,7 @@ export default function EventPage() {
 
     if (!hasCached) setLoading(true);
     setLoadError('');
+    setIsPreview(false);
     try {
       const res = await getEvent(eventId);
       setEvent(res.event);
@@ -85,9 +87,24 @@ export default function EventPage() {
         );
       } catch {}
     } catch (err) {
-      if (!hasCached) {
-        setLoadError(err.message || 'Acara gagal dimuatkan.');
+      const adminToken = sessionStorage.getItem('rsvp_admin_token');
+      if (adminToken) {
+        try {
+          const prevRes = await adminPreviewEvent(adminToken, eventId);
+          setEvent(prevRes.event);
+          setIsPreview(true);
+          setCounts(prevRes.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
+          setAttendeesPreview(prevRes.attendeesPreview || []);
+          setAuthTab(prevRes.event?.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
+          setLoading(false);
+          return;
+        } catch {}
       }
+      try {
+        sessionStorage.removeItem(cacheKey);
+      } catch {}
+      setEvent(null);
+      setLoadError(err.message || 'Acara gagal dimuatkan.');
     } finally {
       setLoading(false);
     }
@@ -195,6 +212,7 @@ export default function EventPage() {
     );
   }
 
+  const isDraft = event.status === 'DRAFT';
   const isClosed = event.status !== 'ACTIVE';
   const isFull = event.max_capacity > 0 && counts.going >= event.max_capacity;
 
@@ -202,6 +220,19 @@ export default function EventPage() {
     <div className="container py-4 py-md-5">
       <div className="row justify-content-center">
         <div className="col-lg-8">
+          {(isDraft || isPreview) && (
+            <div className="alert alert-warning d-flex align-items-center justify-content-between gap-2 shadow-sm mb-3">
+              <div className="small">
+                <i className="bi bi-eye-fill me-2"></i>
+                <strong>MOD DRAF (PREVIEW):</strong> Acara ini belum diterbitkan kepada umum. Hanya{' '}
+                <strong>SUPER_ADMIN</strong> dan <strong>ADMIN</strong> pencipta acara boleh melihat pratonton ini.
+              </div>
+              <Link to="/admin" className="btn btn-warning btn-sm flex-shrink-0">
+                Ke Admin
+              </Link>
+            </div>
+          )}
+
           {/* Event Details Card */}
           <div className="card shadow-sm mb-4 overflow-hidden">
             {event.image_url && (
@@ -379,6 +410,16 @@ export default function EventPage() {
               waAutoSent={confirmation.waAutoSent}
               onEdit={() => setConfirmation(null)}
             />
+          ) : isDraft ? (
+            <div className="card border-warning shadow-sm text-center">
+              <div className="card-body p-4">
+                <i className="bi bi-file-earmark-lock fs-2 text-warning mb-2 d-block"></i>
+                <h2 className="h5 fw-bold">Acara Dalam Mod Draf</h2>
+                <p className="small text-body-secondary mb-0">
+                  Borang RSVP hanya akan dibuka selepas acara ini diterbitkan (<code>ACTIVE</code>) di papan pemuka Admin.
+                </p>
+              </div>
+            </div>
           ) : isClosed ? (
             <div className="card shadow-sm text-center">
               <div className="card-body p-5">

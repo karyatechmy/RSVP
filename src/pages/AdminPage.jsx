@@ -754,10 +754,13 @@ export default function AdminPage() {
                                 <td className="ps-3">
                                   <div className="d-flex align-items-center gap-2 mb-1">
                                     <span
-                                      className={`badge ${ev.status === 'ACTIVE'
-                                        ? 'text-bg-success'
-                                        : 'text-bg-secondary'
-                                        }`}
+                                      className={`badge ${
+                                        ev.status === 'ACTIVE'
+                                          ? 'text-bg-success'
+                                          : ev.status === 'DRAFT'
+                                          ? 'text-bg-warning'
+                                          : 'text-bg-secondary'
+                                      }`}
                                     >
                                       {ev.status}
                                     </span>
@@ -878,12 +881,17 @@ export default function AdminPage() {
                                           status: ev.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE',
                                         })
                                       }
-                                      className={`btn btn-sm py-0 px-2 ${ev.status === 'ACTIVE'
-                                        ? 'btn-outline-warning'
-                                        : 'btn-outline-success'
-                                        }`}
+                                      className={`btn btn-sm py-0 px-2 ${
+                                        ev.status === 'ACTIVE'
+                                          ? 'btn-outline-warning'
+                                          : 'btn-outline-success'
+                                      }`}
                                     >
-                                      {ev.status === 'ACTIVE' ? 'Tutup' : 'Buka'}
+                                      {ev.status === 'DRAFT'
+                                        ? 'Terbitkan'
+                                        : ev.status === 'ACTIVE'
+                                        ? 'Tutup'
+                                        : 'Buka'}
                                     </button>
                                     <button
                                       type="button"
@@ -906,10 +914,22 @@ export default function AdminPage() {
                                     </button>
                                     <Link
                                       to={`/event/${ev.event_id}`}
-                                      className="btn btn-dark btn-sm py-0 px-2"
-                                      title="Buka Halaman Acara"
+                                      className={`btn btn-sm py-0 px-2 ${
+                                        ev.status === 'DRAFT' ? 'btn-warning' : 'btn-dark'
+                                      }`}
+                                      title={
+                                        ev.status === 'DRAFT'
+                                          ? 'Preview Draf Acara'
+                                          : 'Buka Halaman Acara'
+                                      }
                                     >
-                                      <i className="bi bi-box-arrow-up-right"></i>
+                                      {ev.status === 'DRAFT' ? (
+                                        <>
+                                          <i className="bi bi-eye me-1"></i>Preview
+                                        </>
+                                      ) : (
+                                        <i className="bi bi-box-arrow-up-right"></i>
+                                      )}
                                     </Link>
                                   </div>
                                 </td>
@@ -925,7 +945,12 @@ export default function AdminPage() {
 
               {/* TAB 3: SUPER_ADMIN USER MULTI-EVENT PARTICIPATION */}
               {activeTab === 'users' && isSuperAdmin && (
-                <UserParticipationPanel users={users} analytics={analytics} />
+                <UserParticipationPanel
+                  idToken={idToken}
+                  users={users}
+                  analytics={analytics}
+                  onUsersUpdated={(updated) => setUsers(updated)}
+                />
               )}
 
               {/* TAB 4: SPEAKERS & DYNAMIC INVITE LINKS */}

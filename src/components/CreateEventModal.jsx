@@ -387,8 +387,9 @@ export default function CreateEventModal({
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
                 >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="CLOSED">CLOSED</option>
+                  <option value="DRAFT">DRAFT (Draf - Tidak Diterbitkan)</option>
+                  <option value="ACTIVE">ACTIVE (Diterbitkan)</option>
+                  <option value="CLOSED">CLOSED (Ditutup)</option>
                 </select>
               </div>
             </div>

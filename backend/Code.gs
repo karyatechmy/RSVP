@@ -24,6 +24,7 @@ var SHEET_NAMES = {
   TOPIC_VOTES: 'TopicVotes',
   SPECIAL_QRS: 'SpecialQRs',
   USER_POINTS: 'UserPoints',
+  USERS: 'Users',
 };
 
 var HEADERS = {
@@ -120,6 +121,19 @@ var HEADERS = {
     'description',
     'created_at',
   ],
+  Users: [
+    'user_id',
+    'email',
+    'name',
+    'phone',
+    'organization',
+    'job_title',
+    'picture',
+    'bio',
+    'total_points',
+    'created_at',
+    'updated_at',
+  ],
 };
 
 var VALID_INVITE_TYPES = ['SPEAKER', 'GUEST'];
@@ -127,7 +141,7 @@ var VALID_TOPIC_TYPES = ['VOTE', 'KHAS'];
 var VALID_VOTES = ['APPROVE', 'REJECT'];
 
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
-var VALID_EVENT_STATUSES = ['ACTIVE', 'CLOSED'];
+var VALID_EVENT_STATUSES = ['DRAFT', 'ACTIVE', 'CLOSED'];
 var VALID_RSVP_STATUSES = ['GOING', 'MAYBE', 'NOT_GOING'];
 var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMITTEE'];
 
@@ -217,7 +231,14 @@ function doPost(e) {
         }));
 
       case 'userGetPoints':
-        return jsonResponse_(handleUserGetPoints_(ss, body));
+        return jsonResponse_(withLock_(function () {
+          return handleUserGetPoints_(ss, body);
+        }));
+
+      case 'userUpdateProfile':
+        return jsonResponse_(withLock_(function () {
+          return handleUserUpdateProfile_(ss, body);
+        }));
 
       case 'userCheckinEvent':
         return jsonResponse_(withLock_(function () {
@@ -232,6 +253,9 @@ function doPost(e) {
       case 'adminListEvents':
       case 'adminGetDashboard':
         return jsonResponse_(handleAdminGetDashboard_(ss, body));
+
+      case 'adminPreviewEvent':
+        return jsonResponse_(handleAdminPreviewEvent_(ss, body));
 
       case 'adminCreateEvent':
         return jsonResponse_(withLock_(function () {
@@ -299,6 +323,16 @@ function doPost(e) {
       case 'adminToggleSpecialQr':
         return jsonResponse_(withLock_(function () {
           return handleAdminToggleSpecialQr_(ss, body);
+        }));
+
+      case 'adminUpdateUserProfile':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminUpdateUserProfile_(ss, body);
+        }));
+
+      case 'adminAdjustUserPoints':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminAdjustUserPoints_(ss, body);
         }));
 
       default:
@@ -386,6 +420,11 @@ function handleGetEvent_(ss, eventId) {
     return { ok: false, error: 'Event not found' };
   }
 
+  var evStatus = String(eventRow.status || 'ACTIVE').toUpperCase();
+  if (evStatus === 'DRAFT') {
+    return { ok: false, error: 'Acara ini masih dalam mod draf dan belum diterbitkan.', isDraft: true };
+  }
+
   var stats = getEventStatsAndPreview_(ss, eventId);
   var speakersData = getSpeakersMap_(ss);
 
@@ -447,6 +486,11 @@ function handleSubmitRsvp_(ss, body) {
 
   if (!eventRow) {
     return { ok: false, error: 'Event not found' };
+  }
+
+  var evStatus = String(eventRow.status || 'ACTIVE').toUpperCase();
+  if (evStatus === 'DRAFT') {
+    return { ok: false, error: 'Acara ini masih dalam mod draf dan belum diterbitkan.', isDraft: true };
   }
   if (String(eventRow.status).toUpperCase() !== 'ACTIVE') {
     return { ok: false, error: 'This event is closed and no longer accepting RSVPs.' };
@@ -561,6 +605,11 @@ function handleSubmitRsvp_(ss, body) {
   }
 
   var stats = getEventStatsAndPreview_(ss, eventId);
+  upsertUserProfile_(ss, attendeeEmail, {
+    name_if_empty: attendeeName,
+    phone_if_empty: attendeePhone,
+    picture_if_empty: attendeePicture,
+  });
   var pointAwarded = awardUserPointsIfNew_(
     ss,
     attendeeEmail,
@@ -588,6 +637,48 @@ function handleSubmitRsvp_(ss, body) {
 /* ============================================================================
  * Admin & Super Admin Handlers (Protected by Google ID Token + Admins Whitelist)
  * ========================================================================== */
+
+function handleAdminPreviewEvent_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  var eventId = String(body.eventId || '').trim();
+  if (!eventId) {
+    return { ok: false, error: 'Missing eventId' };
+  }
+
+  var eventRow = findEventById_(ss, eventId);
+  if (!eventRow) {
+    return { ok: false, error: 'Event not found' };
+  }
+  assertEventAccess_(admin, String(eventRow.created_by || '').trim().toLowerCase());
+
+  var stats = getEventStatsAndPreview_(ss, eventId);
+  var speakersData = getSpeakersMap_(ss);
+
+  return {
+    ok: true,
+    isPreview: true,
+    event: {
+      event_id: String(eventRow.event_id),
+      event_name: String(eventRow.event_name),
+      event_date: formatSheetDate_(eventRow.event_date),
+      event_end_date: formatSheetDate_(eventRow.event_end_date),
+      event_time: formatSheetTime_(eventRow.event_time),
+      event_end_time: formatSheetTime_(eventRow.event_end_time),
+      location: String(eventRow.location || ''),
+      maps_url: String(eventRow.maps_url || ''),
+      description: String(eventRow.description || ''),
+      auth_mode: String(eventRow.auth_mode || 'BOTH'),
+      max_capacity: Number(eventRow.max_capacity || 0),
+      status: String(eventRow.status || 'ACTIVE'),
+      created_by: String(eventRow.created_by || ''),
+      image_url: String(eventRow.image_url || ''),
+      auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
+      speakers: resolveEventSpeakers_(eventRow.speakers, speakersData.map),
+    },
+    counts: stats.counts,
+    attendeesPreview: stats.attendeesPreview,
+  };
+}
 
 function handleAdminGetDashboard_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
@@ -683,7 +774,7 @@ function handleAdminGetDashboard_(ss, body) {
 
   if (isSuperAdmin) {
     response.admins = buildAdminsDirectory_(ss, allEvents, countsByEvent);
-    response.users = buildUserParticipations_(scopedRsvps, visibleEventMap);
+    response.users = buildUserParticipations_(ss, scopedRsvps, visibleEventMap);
   }
 
   return response;
@@ -874,6 +965,11 @@ function handleAdminGetRsvps_(ss, body) {
   if (!eventRow) {
     return { ok: false, error: 'Event not found' };
   }
+
+  var evStatus = String(eventRow.status || 'ACTIVE').toUpperCase();
+  if (evStatus === 'DRAFT') {
+    return { ok: false, error: 'Acara ini masih dalam mod draf dan belum diterbitkan.', isDraft: true };
+  }
   assertEventAccess_(admin, String(eventRow.created_by || '').trim().toLowerCase());
 
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
@@ -921,6 +1017,11 @@ function handleAdminSendWasapla_(ss, body) {
   var eventRow = findEventById_(ss, eventId);
   if (!eventRow) {
     return { ok: false, error: 'Event not found' };
+  }
+
+  var evStatus = String(eventRow.status || 'ACTIVE').toUpperCase();
+  if (evStatus === 'DRAFT') {
+    return { ok: false, error: 'Acara ini masih dalam mod draf dan belum diterbitkan.', isDraft: true };
   }
   assertEventAccess_(admin, String(eventRow.created_by || '').trim().toLowerCase());
 
@@ -1666,8 +1767,41 @@ function buildAdminsDirectory_(ss, allEvents, countsByEvent) {
   return list;
 }
 
-function buildUserParticipations_(scopedRsvps, visibleEventMap) {
+function buildUserParticipations_(ss, scopedRsvps, visibleEventMap) {
   var userMap = {};
+  var usersSheetRows = getSheetObjects_(ss, SHEET_NAMES.USERS);
+  var pointsRows = getSheetObjects_(ss, SHEET_NAMES.USER_POINTS);
+
+  var pointsByEmail = {};
+  for (var p = 0; p < pointsRows.length; p++) {
+    var pEmail = String(pointsRows[p].user_email || '').trim().toLowerCase();
+    if (!pEmail) continue;
+    pointsByEmail[pEmail] = (pointsByEmail[pEmail] || 0) + Number(pointsRows[p].points || 0);
+  }
+
+  for (var uIdx = 0; uIdx < usersSheetRows.length; uIdx++) {
+    var ur = usersSheetRows[uIdx];
+    var uEmail = String(ur.email || '').trim().toLowerCase();
+    if (!uEmail) continue;
+    userMap[uEmail] = {
+      user_id: String(ur.user_id || ''),
+      attendee_email: uEmail,
+      attendee_name: String(ur.name || ''),
+      attendee_phone: String(ur.phone || ''),
+      organization: String(ur.organization || ''),
+      job_title: String(ur.job_title || ''),
+      picture: String(ur.picture || ''),
+      bio: String(ur.bio || ''),
+      total_points: pointsByEmail[uEmail] !== undefined ? pointsByEmail[uEmail] : Number(ur.total_points || 0),
+      event_ids_map: {},
+      events: [],
+      going_count: 0,
+      maybe_count: 0,
+      not_going_count: 0,
+      auth_methods_map: {},
+      last_rsvp_at: String(ur.updated_at || ur.created_at || ''),
+    };
+  }
 
   for (var i = 0; i < scopedRsvps.length; i++) {
     var row = scopedRsvps[i];
@@ -1682,9 +1816,15 @@ function buildUserParticipations_(scopedRsvps, visibleEventMap) {
 
     if (!userMap[email]) {
       userMap[email] = {
+        user_id: '',
         attendee_email: email,
         attendee_name: String(row.attendee_name || ''),
         attendee_phone: String(row.attendee_phone || ''),
+        organization: '',
+        job_title: '',
+        picture: '',
+        bio: '',
+        total_points: pointsByEmail[email] || 0,
         event_ids_map: {},
         events: [],
         going_count: 0,
@@ -1696,8 +1836,8 @@ function buildUserParticipations_(scopedRsvps, visibleEventMap) {
     }
 
     var u = userMap[email];
-    if (row.attendee_name) u.attendee_name = String(row.attendee_name);
-    if (row.attendee_phone) u.attendee_phone = String(row.attendee_phone);
+    if (!u.attendee_name && row.attendee_name) u.attendee_name = String(row.attendee_name);
+    if (!u.attendee_phone && row.attendee_phone) u.attendee_phone = String(row.attendee_phone);
     if (authMethod) u.auth_methods_map[authMethod] = true;
     if (updatedAt && (!u.last_rsvp_at || updatedAt > u.last_rsvp_at)) {
       u.last_rsvp_at = updatedAt;
@@ -1729,9 +1869,15 @@ function buildUserParticipations_(scopedRsvps, visibleEventMap) {
       if (item.auth_methods_map.hasOwnProperty(m)) authMethods.push(m);
     }
     list.push({
+      user_id: item.user_id,
       attendee_email: item.attendee_email,
       attendee_name: item.attendee_name,
       attendee_phone: item.attendee_phone,
+      organization: item.organization,
+      job_title: item.job_title,
+      picture: item.picture,
+      bio: item.bio,
+      total_points: item.total_points,
       event_count: item.events.length,
       going_count: item.going_count,
       maybe_count: item.maybe_count,
@@ -1743,6 +1889,7 @@ function buildUserParticipations_(scopedRsvps, visibleEventMap) {
   }
 
   list.sort(function (a, b) {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
     if (b.event_count !== a.event_count) return b.event_count - a.event_count;
     return String(b.last_rsvp_at || '').localeCompare(String(a.last_rsvp_at || ''));
   });
@@ -2170,7 +2317,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v7';
+  var schemaCacheKey = 'db_schema_ready_v8';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -2184,6 +2331,7 @@ function ensureDatabaseReady_(ss, force) {
     SHEET_NAMES.TOPIC_VOTES,
     SHEET_NAMES.SPECIAL_QRS,
     SHEET_NAMES.USER_POINTS,
+    SHEET_NAMES.USERS,
   ];
   for (var i = 0; i < tabNames.length; i++) {
     var name = tabNames[i];
@@ -2676,7 +2824,208 @@ function awardUserPointsIfNew_(ss, email, name, eventId, sourceType, sourceId, p
     return obj[h] !== undefined ? obj[h] : '';
   });
   sheet.appendRow(rowValues);
+  syncUserTotalPoints_(ss, cleanEmail);
   return Number(points);
+}
+
+function upsertUserProfile_(ss, email, updates) {
+  var cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.USERS);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+  var targetRow = -1;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colIdx.email] || '').trim().toLowerCase() === cleanEmail) {
+      targetRow = r + 1;
+      break;
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  updates = updates || {};
+
+  if (targetRow > 0) {
+    var rowArr = data[targetRow - 1];
+    var existing = {};
+    for (var c = 0; c < headers.length; c++) {
+      existing[headers[c]] = rowArr[c];
+    }
+
+    if (updates.name !== undefined) existing.name = String(updates.name).trim();
+    else if (updates.name_if_empty && !String(existing.name || '').trim()) existing.name = String(updates.name_if_empty).trim();
+
+    if (updates.phone !== undefined) existing.phone = String(updates.phone).trim();
+    else if (updates.phone_if_empty && !String(existing.phone || '').trim()) existing.phone = String(updates.phone_if_empty).trim();
+
+    if (updates.picture !== undefined) existing.picture = String(updates.picture).trim();
+    else if (updates.picture_if_empty && !String(existing.picture || '').trim()) existing.picture = String(updates.picture_if_empty).trim();
+
+    if (updates.organization !== undefined) existing.organization = String(updates.organization).trim();
+    if (updates.job_title !== undefined) existing.job_title = String(updates.job_title).trim();
+    if (updates.bio !== undefined) existing.bio = String(updates.bio).trim().slice(0, 500);
+    if (updates.total_points !== undefined) existing.total_points = Number(updates.total_points || 0);
+    existing.updated_at = nowIso;
+
+    var updatedValues = headers.map(function (h) {
+      return existing[h] !== undefined ? existing[h] : '';
+    });
+    sheet.getRange(targetRow, 1, 1, updatedValues.length).setValues([updatedValues]);
+    return existing;
+  }
+
+  var summary = getUserPointsSummary_(ss, cleanEmail);
+  var newObj = {
+    user_id: 'usr-' + Utilities.getUuid().slice(0, 8),
+    email: cleanEmail,
+    name: String(updates.name !== undefined ? updates.name : (updates.name_if_empty || '')).trim(),
+    phone: String(updates.phone !== undefined ? updates.phone : (updates.phone_if_empty || '')).trim(),
+    organization: String(updates.organization || '').trim(),
+    job_title: String(updates.job_title || '').trim(),
+    picture: String(updates.picture !== undefined ? updates.picture : (updates.picture_if_empty || '')).trim(),
+    bio: String(updates.bio || '').trim().slice(0, 500),
+    total_points: updates.total_points !== undefined ? Number(updates.total_points || 0) : summary.totalPoints,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  var newValues = headers.map(function (h) {
+    return newObj[h] !== undefined ? newObj[h] : '';
+  });
+  sheet.appendRow(newValues);
+  return newObj;
+}
+
+function syncUserTotalPoints_(ss, email) {
+  var summary = getUserPointsSummary_(ss, email);
+  upsertUserProfile_(ss, email, { total_points: summary.totalPoints });
+  return summary.totalPoints;
+}
+
+function handleUserUpdateProfile_(ss, body) {
+  var tokenUser = verifyGoogleIdToken_(body.idToken);
+  var p = body.profile || {};
+  var name = String(p.name || '').trim();
+  if (!name || name.length < 2) {
+    return { ok: false, error: 'Sila masukkan nama penuh yang sah.' };
+  }
+
+  var phone = normalizePhone_(p.phone || '');
+  if (phone && isValidMalaysiaPhone_(phone)) {
+    phone = formatWasaplaPhone_(phone);
+  }
+
+  var updated = upsertUserProfile_(ss, tokenUser.email, {
+    name: name,
+    phone: phone,
+    organization: String(p.organization || '').trim(),
+    job_title: String(p.job_title || '').trim(),
+    bio: String(p.bio || '').trim(),
+    picture_if_empty: tokenUser.picture,
+  });
+
+  return { ok: true, user: updated };
+}
+
+function handleAdminUpdateUserProfile_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var email = String(body.email || '').trim().toLowerCase();
+  if (!isValidEmail_(email)) {
+    return { ok: false, error: 'Emel pengguna tidak sah.' };
+  }
+
+  var p = body.profile || {};
+  var phone = normalizePhone_(p.phone || '');
+  if (phone && isValidMalaysiaPhone_(phone)) {
+    phone = formatWasaplaPhone_(phone);
+  }
+
+  upsertUserProfile_(ss, email, {
+    name: p.name !== undefined ? String(p.name).trim() : undefined,
+    phone: p.phone !== undefined ? phone : undefined,
+    organization: p.organization !== undefined ? String(p.organization).trim() : undefined,
+    job_title: p.job_title !== undefined ? String(p.job_title).trim() : undefined,
+    bio: p.bio !== undefined ? String(p.bio).trim() : undefined,
+  });
+
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var eventMap = {};
+  for (var i = 0; i < allEvents.length; i++) {
+    var id = String(allEvents[i].event_id || '').trim();
+    if (id) {
+      eventMap[id] = {
+        event_id: id,
+        event_name: String(allEvents[i].event_name || ''),
+        event_date: formatSheetDate_(allEvents[i].event_date),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    users: buildUserParticipations_(ss, allRsvps, eventMap),
+  };
+}
+
+function handleAdminAdjustUserPoints_(ss, body) {
+  var superAdmin = requireSuperAdmin_(ss, body.idToken);
+  var email = String(body.email || '').trim().toLowerCase();
+  var points = parseInt(body.points, 10);
+  var reason = String(body.reason || '').trim().slice(0, 200);
+
+  if (!isValidEmail_(email)) {
+    return { ok: false, error: 'Emel pengguna tidak sah.' };
+  }
+  if (isNaN(points) || points === 0 || Math.abs(points) > 10000) {
+    return { ok: false, error: 'Jumlah mata mestilah bukan sifar (antara -10000 hingga 10000).' };
+  }
+  if (!reason) {
+    return { ok: false, error: 'Sila masukkan sebab / keterangan pelarasan mata.' };
+  }
+
+  var userProf = upsertUserProfile_(ss, email, {});
+  var sheet = ss.getSheetByName(SHEET_NAMES.USER_POINTS);
+  var headers = sheet.getDataRange().getValues()[0];
+  var obj = {
+    tx_id: 'pt-' + Utilities.getUuid().slice(0, 10),
+    user_email: email,
+    user_name: userProf ? String(userProf.name || '') : '',
+    event_id: '',
+    source_type: 'ADMIN_ADJUST',
+    source_id: 'adj-' + Utilities.getUuid().slice(0, 8),
+    points: points,
+    description: reason + ' (oleh ' + superAdmin.email + ')',
+    created_at: new Date().toISOString(),
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+  syncUserTotalPoints_(ss, email);
+
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var eventMap = {};
+  for (var i = 0; i < allEvents.length; i++) {
+    var id = String(allEvents[i].event_id || '').trim();
+    if (id) {
+      eventMap[id] = {
+        event_id: id,
+        event_name: String(allEvents[i].event_name || ''),
+        event_date: formatSheetDate_(allEvents[i].event_date),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    users: buildUserParticipations_(ss, allRsvps, eventMap),
+  };
 }
 
 function getUserPointsSummary_(ss, email) {
@@ -2706,11 +3055,15 @@ function getUserPointsSummary_(ss, email) {
 }
 
 function handleUserGetPoints_(ss, body) {
-  var user = verifyGoogleIdToken_(body.idToken);
-  var summary = getUserPointsSummary_(ss, user.email);
+  var tokenUser = verifyGoogleIdToken_(body.idToken);
+  var userProfile = upsertUserProfile_(ss, tokenUser.email, {
+    name_if_empty: tokenUser.name,
+    picture_if_empty: tokenUser.picture,
+  });
+  var summary = getUserPointsSummary_(ss, tokenUser.email);
   return {
     ok: true,
-    user: user,
+    user: userProfile,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
   };
