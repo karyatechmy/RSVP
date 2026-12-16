@@ -21,6 +21,9 @@ var SHEET_NAMES = {
   RSVPS: 'RSVPs',
   SPEAKERS: 'Speakers',
   SPEAKER_INVITES: 'SpeakerInvites',
+  TOPIC_VOTES: 'TopicVotes',
+  SPECIAL_QRS: 'SpecialQRs',
+  USER_POINTS: 'UserPoints',
 };
 
 var HEADERS = {
@@ -64,6 +67,7 @@ var HEADERS = {
     'bio',
     'image_url',
     'speaker_type',
+    'topic_type',
     'presentation_title',
     'presentation_description',
     'presentation_slide_url',
@@ -77,6 +81,7 @@ var HEADERS = {
     'invite_id',
     'token_hash',
     'invite_type',
+    'topic_type',
     'event_id',
     'label',
     'status',
@@ -86,14 +91,45 @@ var HEADERS = {
     'created_by',
     'created_at',
   ],
+  TopicVotes: [
+    'vote_id',
+    'speaker_id',
+    'voter_email',
+    'voter_role',
+    'vote',
+    'comment',
+    'updated_at',
+  ],
+  SpecialQRs: [
+    'qr_id',
+    'event_id',
+    'title',
+    'points',
+    'status',
+    'created_by',
+    'created_at',
+  ],
+  UserPoints: [
+    'tx_id',
+    'user_email',
+    'user_name',
+    'event_id',
+    'source_type',
+    'source_id',
+    'points',
+    'description',
+    'created_at',
+  ],
 };
 
 var VALID_INVITE_TYPES = ['SPEAKER', 'GUEST'];
+var VALID_TOPIC_TYPES = ['VOTE', 'KHAS'];
+var VALID_VOTES = ['APPROVE', 'REJECT'];
 
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
 var VALID_EVENT_STATUSES = ['ACTIVE', 'CLOSED'];
 var VALID_RSVP_STATUSES = ['GOING', 'MAYBE', 'NOT_GOING'];
-var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
+var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMITTEE'];
 
 /**
  * Run this once manually from the Apps Script Editor to initialize or migrate tabs and headers.
@@ -180,6 +216,19 @@ function doPost(e) {
           return handleSubmitSpeakerInvite_(ss, body);
         }));
 
+      case 'userGetPoints':
+        return jsonResponse_(handleUserGetPoints_(ss, body));
+
+      case 'userCheckinEvent':
+        return jsonResponse_(withLock_(function () {
+          return handleUserCheckinEvent_(ss, body);
+        }));
+
+      case 'userClaimSpecialQr':
+        return jsonResponse_(withLock_(function () {
+          return handleUserClaimSpecialQr_(ss, body);
+        }));
+
       case 'adminListEvents':
       case 'adminGetDashboard':
         return jsonResponse_(handleAdminGetDashboard_(ss, body));
@@ -230,6 +279,26 @@ function doPost(e) {
       case 'adminRevokeSpeakerInvite':
         return jsonResponse_(withLock_(function () {
           return handleAdminRevokeSpeakerInvite_(ss, body);
+        }));
+
+      case 'adminVoteTopic':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminVoteTopic_(ss, body);
+        }));
+
+      case 'adminUpdateSpeakerTopicType':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminUpdateSpeakerTopicType_(ss, body);
+        }));
+
+      case 'adminCreateSpecialQr':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminCreateSpecialQr_(ss, body);
+        }));
+
+      case 'adminToggleSpecialQr':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminToggleSpecialQr_(ss, body);
         }));
 
       default:
@@ -492,11 +561,22 @@ function handleSubmitRsvp_(ss, body) {
   }
 
   var stats = getEventStatsAndPreview_(ss, eventId);
+  var pointAwarded = awardUserPointsIfNew_(
+    ss,
+    attendeeEmail,
+    attendeeName,
+    eventId,
+    'RSVP',
+    eventId,
+    1,
+    'RSVP (' + rsvpStatus + ') — ' + String(eventRow.event_name || eventId)
+  );
   invalidatePublicCache_(eventId);
 
   return {
     ok: true,
     updated: existingRowIndex > 0,
+    pointAwarded: pointAwarded,
     waAutoSent: waAutoSent,
     waError: waError || undefined,
     rsvp: rowObj,
@@ -512,11 +592,28 @@ function handleSubmitRsvp_(ss, body) {
 function handleAdminGetDashboard_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
   var isSuperAdmin = admin.role === 'SUPER_ADMIN';
+  var isCommittee = admin.role === 'COMMITTEE';
 
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
   var countsByEvent = buildRsvpCountsMap_(allRsvps);
   var speakersData = getSpeakersMap_(ss);
+  var topicsWithVotes = buildTopicsWithVotes_(ss, speakersData.list, admin.email);
+
+  if (isCommittee) {
+    return {
+      ok: true,
+      admin: admin,
+      events: [],
+      speakers: speakersData.list,
+      topics: topicsWithVotes,
+      speakerInvites: [],
+      specialQRs: [],
+      analytics: buildAnalytics_([], [], {}),
+      spreadsheetUrl: '',
+      wasaplaConfigured: false,
+    };
+  }
 
   // RBAC: SUPER_ADMIN sees all events; ADMIN only sees events they created
   var visibleEvents = [];
@@ -576,7 +673,9 @@ function handleAdminGetDashboard_(ss, body) {
     admin: admin,
     events: visibleEvents,
     speakers: speakersData.list,
+    topics: topicsWithVotes,
     speakerInvites: getSpeakerInvitesForAdmin_(ss, admin),
+    specialQRs: getSpecialQRsForEvents_(ss, visibleEventIds),
     analytics: analytics,
     spreadsheetUrl: isSuperAdmin ? ss.getUrl() : '',
     wasaplaConfigured: hasWasaplaConfig_(),
@@ -592,6 +691,9 @@ function handleAdminGetDashboard_(ss, body) {
 
 function handleAdminCreateEvent_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
+  if (admin.role === 'COMMITTEE') {
+    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak dibenarkan mencipta acara.' };
+  }
   var payload = body.event || {};
 
   var eventName = String(payload.event_name || '').trim();
@@ -886,9 +988,13 @@ function handleAdminAddAdmin_(ss, body) {
 
   var headers = adminSheet.getDataRange().getValues()[0];
   var nowIso = new Date().toISOString();
+  var targetRole = String(body.role || 'ADMIN').trim().toUpperCase();
+  if (targetRole !== 'ADMIN' && targetRole !== 'COMMITTEE') {
+    return { ok: false, error: 'Peranan tidak sah. Pilih ADMIN atau COMMITTEE.' };
+  }
   var adminObj = {
     email: email,
-    role: 'ADMIN',
+    role: targetRole,
     added_at: nowIso,
     added_by: superAdmin.email,
   };
@@ -978,6 +1084,9 @@ function handleAdminAddSpeaker_(ss, body) {
     bio: bio,
     image_url: imageUrl,
     speaker_type: String(payload.speaker_type || 'SPEAKER').toUpperCase(),
+    topic_type: VALID_TOPIC_TYPES.indexOf(String(payload.topic_type || 'VOTE').toUpperCase()) !== -1
+      ? String(payload.topic_type || 'VOTE').toUpperCase()
+      : 'VOTE',
     presentation_title: String(payload.presentation_title || '').trim(),
     presentation_description: String(payload.presentation_description || '').trim(),
     presentation_slide_url: String(payload.presentation_slide_url || '').trim(),
@@ -1102,6 +1211,7 @@ function handleGetSpeakerInvite_(ss, token) {
     invite: {
       invite_id: String(inviteRow.invite_id),
       invite_type: String(inviteRow.invite_type || 'SPEAKER').toUpperCase(),
+      topic_type: String(inviteRow.topic_type || 'VOTE').toUpperCase(),
       label: String(inviteRow.label || ''),
       status: status,
       expires_at: expiresAt,
@@ -1147,6 +1257,9 @@ function handleSubmitSpeakerInvite_(ss, body) {
   }
 
   var inviteType = String(invRowArr[invCol.invite_type] || 'SPEAKER').toUpperCase();
+  var inviteTopicType = invCol.topic_type !== undefined
+    ? String(invRowArr[invCol.topic_type] || 'VOTE').toUpperCase()
+    : 'VOTE';
   var linkedEventId = String(invRowArr[invCol.event_id] || '').trim();
   var existingSpeakerId = String(invRowArr[invCol.speaker_id] || '').trim();
   var createdBy = String(invRowArr[invCol.created_by] || '').trim();
@@ -1193,6 +1306,9 @@ function handleSubmitSpeakerInvite_(ss, body) {
     speakerId = (rawSlug || 'speaker') + '-' + Utilities.getUuid().slice(0, 6);
   }
 
+  var reqTopicType = String(payload.topic_type || inviteTopicType || 'VOTE').trim().toUpperCase();
+  var finalTopicType = VALID_TOPIC_TYPES.indexOf(reqTopicType) !== -1 ? reqTopicType : 'VOTE';
+
   var speakerObj = {
     speaker_id: speakerId,
     name: name,
@@ -1200,6 +1316,7 @@ function handleSubmitSpeakerInvite_(ss, body) {
     bio: bio,
     image_url: imageUrl,
     speaker_type: inviteType,
+    topic_type: inviteType === 'SPEAKER' ? finalTopicType : 'KHAS',
     presentation_title: presTitle,
     presentation_description: presDesc,
     presentation_slide_url: presSlide,
@@ -1260,9 +1377,16 @@ function attachSpeakerToEvent_(ss, eventId, speakerId) {
 
 function handleAdminCreateSpeakerInvite_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
+  if (admin.role === 'COMMITTEE') {
+    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak dibenarkan menjana pautan jemputan.' };
+  }
   var inviteType = String(body.inviteType || 'SPEAKER').trim().toUpperCase();
   if (VALID_INVITE_TYPES.indexOf(inviteType) === -1) {
     return { ok: false, error: 'Jenis jemputan tidak sah (SPEAKER atau GUEST).' };
+  }
+  var topicType = String(body.topicType || (inviteType === 'GUEST' ? 'KHAS' : 'VOTE')).trim().toUpperCase();
+  if (VALID_TOPIC_TYPES.indexOf(topicType) === -1) {
+    topicType = 'VOTE';
   }
 
   var eventId = String(body.eventId || '').trim();
@@ -1294,6 +1418,7 @@ function handleAdminCreateSpeakerInvite_(ss, body) {
     invite_id: inviteId,
     token_hash: tokenHash,
     invite_type: inviteType,
+    topic_type: topicType,
     event_id: eventId,
     label: label,
     status: 'ACTIVE',
@@ -1315,6 +1440,7 @@ function handleAdminCreateSpeakerInvite_(ss, body) {
     invite: {
       invite_id: inviteId,
       invite_type: inviteType,
+      topic_type: topicType,
       event_id: eventId,
       label: label,
       status: 'ACTIVE',
@@ -1368,6 +1494,7 @@ function getSpeakerInvitesForAdmin_(ss, admin) {
     list.push({
       invite_id: String(row.invite_id || ''),
       invite_type: String(row.invite_type || 'SPEAKER').toUpperCase(),
+      topic_type: String(row.topic_type || 'VOTE').toUpperCase(),
       event_id: String(row.event_id || ''),
       label: String(row.label || ''),
       status: String(row.status || 'ACTIVE').toUpperCase(),
@@ -1397,6 +1524,7 @@ function getSpeakersMap_(ss) {
       bio: String(row.bio || ''),
       image_url: String(row.image_url || ''),
       speaker_type: String(row.speaker_type || 'SPEAKER').toUpperCase(),
+      topic_type: String(row.topic_type || 'VOTE').toUpperCase(),
       presentation_title: String(row.presentation_title || ''),
       presentation_description: String(row.presentation_description || ''),
       presentation_slide_url: String(row.presentation_slide_url || ''),
@@ -1995,6 +2123,9 @@ function requireSuperAdmin_(ss, idToken) {
 
 function assertEventAccess_(admin, eventCreatedByEmail) {
   if (admin.role === 'SUPER_ADMIN') return;
+  if (admin.role === 'COMMITTEE') {
+    throw new Error('Akses ditolak: COMMITTEE tidak dibenarkan menguruskan acara.');
+  }
   if (!eventCreatedByEmail || eventCreatedByEmail !== admin.email) {
     throw new Error('Akses ditolak: ADMIN hanya boleh menguruskan acara yang dicipta oleh anda sendiri.');
   }
@@ -2039,7 +2170,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v6';
+  var schemaCacheKey = 'db_schema_ready_v7';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -2050,6 +2181,9 @@ function ensureDatabaseReady_(ss, force) {
     SHEET_NAMES.RSVPS,
     SHEET_NAMES.SPEAKERS,
     SHEET_NAMES.SPEAKER_INVITES,
+    SHEET_NAMES.TOPIC_VOTES,
+    SHEET_NAMES.SPECIAL_QRS,
+    SHEET_NAMES.USER_POINTS,
   ];
   for (var i = 0; i < tabNames.length; i++) {
     var name = tabNames[i];
@@ -2211,4 +2345,462 @@ function formatSheetTime_(val) {
     return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm');
   }
   return String(val || '');
+}
+
+/* ============================================================================
+ * Topic Voting (COMMITTEE + ADMIN + SUPER_ADMIN)
+ * ========================================================================== */
+
+function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
+  var votes = getSheetObjects_(ss, SHEET_NAMES.TOPIC_VOTES);
+  var voteStats = {};
+
+  for (var i = 0; i < votes.length; i++) {
+    var v = votes[i];
+    var spId = String(v.speaker_id || '').trim();
+    if (!spId) continue;
+    if (!voteStats[spId]) {
+      voteStats[spId] = { approve: 0, reject: 0, total: 0, myVote: '', myComment: '', voters: [] };
+    }
+    var val = String(v.vote || '').toUpperCase();
+    var vEmail = String(v.voter_email || '').trim().toLowerCase();
+    if (val === 'APPROVE') voteStats[spId].approve++;
+    else if (val === 'REJECT') voteStats[spId].reject++;
+    voteStats[spId].total++;
+    voteStats[spId].voters.push({
+      email: vEmail,
+      role: String(v.voter_role || ''),
+      vote: val,
+      comment: String(v.comment || ''),
+      updated_at: String(v.updated_at || ''),
+    });
+    if (voterEmail && vEmail === voterEmail) {
+      voteStats[spId].myVote = val;
+      voteStats[spId].myComment = String(v.comment || '');
+    }
+  }
+
+  var result = [];
+  for (var j = 0; j < speakersList.length; j++) {
+    var sp = speakersList[j];
+    if (sp.speaker_type !== 'SPEAKER' && !sp.presentation_title) {
+      continue;
+    }
+    var st = voteStats[sp.speaker_id] || {
+      approve: 0,
+      reject: 0,
+      total: 0,
+      myVote: '',
+      myComment: '',
+      voters: [],
+    };
+    result.push({
+      speaker_id: sp.speaker_id,
+      name: sp.name,
+      title: sp.title,
+      image_url: sp.image_url,
+      topic_type: sp.topic_type || 'VOTE',
+      presentation_title: sp.presentation_title,
+      presentation_description: sp.presentation_description,
+      presentation_slide_url: sp.presentation_slide_url,
+      presentation_video_url: sp.presentation_video_url,
+      poster_url: sp.poster_url,
+      votes: st,
+    });
+  }
+
+  return result;
+}
+
+function handleAdminVoteTopic_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  var speakerId = String(body.speakerId || '').trim();
+  var vote = String(body.vote || '').trim().toUpperCase();
+  var comment = String(body.comment || '').trim().slice(0, 300);
+
+  if (!speakerId) {
+    return { ok: false, error: 'speakerId diperlukan.' };
+  }
+  if (VALID_VOTES.indexOf(vote) === -1) {
+    return { ok: false, error: 'Undian tidak sah (APPROVE atau REJECT).' };
+  }
+
+  var speakersData = getSpeakersMap_(ss);
+  var speaker = speakersData.map[speakerId];
+  if (!speaker) {
+    return { ok: false, error: 'Topik / Speaker tidak dijumpai.' };
+  }
+  if (String(speaker.topic_type || 'VOTE').toUpperCase() === 'KHAS') {
+    return { ok: false, error: 'Topik bertanda KHAS tidak memerlukan undian.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.TOPIC_VOTES);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+  var existingRow = -1;
+
+  for (var r = 1; r < data.length; r++) {
+    var rowSp = String(data[r][colIdx.speaker_id] || '').trim();
+    var rowVoter = String(data[r][colIdx.voter_email] || '').trim().toLowerCase();
+    if (rowSp === speakerId && rowVoter === admin.email) {
+      existingRow = r + 1;
+      break;
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  var voteId = existingRow > 0 ? String(data[existingRow - 1][colIdx.vote_id]) : 'vt-' + Utilities.getUuid().slice(0, 8);
+  var obj = {
+    vote_id: voteId,
+    speaker_id: speakerId,
+    voter_email: admin.email,
+    voter_role: admin.role,
+    vote: vote,
+    comment: comment,
+    updated_at: nowIso,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+
+  if (existingRow > 0) {
+    sheet.getRange(existingRow, 1, 1, rowValues.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  return {
+    ok: true,
+    topics: buildTopicsWithVotes_(ss, speakersData.list, admin.email),
+  };
+}
+
+function handleAdminUpdateSpeakerTopicType_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  if (admin.role === 'COMMITTEE') {
+    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak boleh menukar jenis topik.' };
+  }
+  var speakerId = String(body.speakerId || '').trim();
+  var topicType = String(body.topicType || '').trim().toUpperCase();
+  if (!speakerId || VALID_TOPIC_TYPES.indexOf(topicType) === -1) {
+    return { ok: false, error: 'speakerId atau topicType (VOTE / KHAS) tidak sah.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+  var updated = false;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colIdx.speaker_id] || '').trim() === speakerId) {
+      sheet.getRange(r + 1, colIdx.topic_type + 1).setValue(topicType);
+      updated = true;
+      break;
+    }
+  }
+
+  if (!updated) {
+    return { ok: false, error: 'Speaker / Topik tidak dijumpai.' };
+  }
+
+  var speakersData = getSpeakersMap_(ss);
+  return {
+    ok: true,
+    speakers: speakersData.list,
+    topics: buildTopicsWithVotes_(ss, speakersData.list, admin.email),
+  };
+}
+
+/* ============================================================================
+ * Special Event QRs & User Points System
+ * ========================================================================== */
+
+function getSpecialQRsForEvents_(ss, visibleEventIds) {
+  var rows = getSheetObjects_(ss, SHEET_NAMES.SPECIAL_QRS);
+  var list = [];
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var row = rows[i];
+    var evId = String(row.event_id || '').trim();
+    if (!visibleEventIds[evId]) continue;
+    list.push({
+      qr_id: String(row.qr_id || ''),
+      event_id: evId,
+      title: String(row.title || ''),
+      points: Number(row.points || 0),
+      status: String(row.status || 'ACTIVE').toUpperCase(),
+      created_by: String(row.created_by || ''),
+      created_at: String(row.created_at || ''),
+    });
+  }
+  return list;
+}
+
+function handleAdminCreateSpecialQr_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  if (admin.role === 'COMMITTEE') {
+    return { ok: false, error: 'Akses ditolak.' };
+  }
+  var eventId = String(body.eventId || '').trim();
+  var title = String(body.title || '').trim();
+  var points = Math.max(1, Math.min(100, parseInt(body.points, 10) || 2));
+
+  if (!eventId || !title) {
+    return { ok: false, error: 'eventId dan tajuk QR diperlukan.' };
+  }
+
+  var evRow = findEventById_(ss, eventId);
+  if (!evRow) {
+    return { ok: false, error: 'Acara tidak dijumpai.' };
+  }
+  assertEventAccess_(admin, String(evRow.created_by || '').trim().toLowerCase());
+
+  var qrId = 'spqr-' + Utilities.getUuid().slice(0, 10);
+  var nowIso = new Date().toISOString();
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPECIAL_QRS);
+  var headers = sheet.getDataRange().getValues()[0];
+  var obj = {
+    qr_id: qrId,
+    event_id: eventId,
+    title: title,
+    points: points,
+    status: 'ACTIVE',
+    created_by: admin.email,
+    created_at: nowIso,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+
+  var visibleIds = {};
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  for (var i = 0; i < allEvents.length; i++) {
+    var id = String(allEvents[i].event_id || '').trim();
+    var owner = String(allEvents[i].created_by || '').trim().toLowerCase();
+    if (admin.role === 'SUPER_ADMIN' || owner === admin.email) {
+      visibleIds[id] = true;
+    }
+  }
+
+  return {
+    ok: true,
+    qr: obj,
+    specialQRs: getSpecialQRsForEvents_(ss, visibleIds),
+  };
+}
+
+function handleAdminToggleSpecialQr_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  if (admin.role === 'COMMITTEE') {
+    return { ok: false, error: 'Akses ditolak.' };
+  }
+  var qrId = String(body.qrId || '').trim();
+  var nextStatus = String(body.status || 'DISABLED').trim().toUpperCase();
+  if (!qrId || (nextStatus !== 'ACTIVE' && nextStatus !== 'DISABLED')) {
+    return { ok: false, error: 'qrId atau status tidak sah.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPECIAL_QRS);
+  var data = sheet.getDataRange().getValues();
+  var colIdx = indexMap_(data[0]);
+  var found = false;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][colIdx.qr_id] || '').trim() === qrId) {
+      var evId = String(data[r][colIdx.event_id] || '').trim();
+      var evRow = findEventById_(ss, evId);
+      if (evRow) {
+        assertEventAccess_(admin, String(evRow.created_by || '').trim().toLowerCase());
+      }
+      sheet.getRange(r + 1, colIdx.status + 1).setValue(nextStatus);
+      found = true;
+      break;
+    }
+  }
+
+  if (!found) {
+    return { ok: false, error: 'QR khas tidak dijumpai.' };
+  }
+
+  var visibleIds = {};
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  for (var i = 0; i < allEvents.length; i++) {
+    var id = String(allEvents[i].event_id || '').trim();
+    var owner = String(allEvents[i].created_by || '').trim().toLowerCase();
+    if (admin.role === 'SUPER_ADMIN' || owner === admin.email) {
+      visibleIds[id] = true;
+    }
+  }
+
+  return {
+    ok: true,
+    specialQRs: getSpecialQRsForEvents_(ss, visibleIds),
+  };
+}
+
+function awardUserPointsIfNew_(ss, email, name, eventId, sourceType, sourceId, points, description) {
+  var cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !points) return 0;
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.USER_POINTS);
+  var rows = getSheetObjects_(ss, SHEET_NAMES.USER_POINTS);
+
+  for (var i = 0; i < rows.length; i++) {
+    if (
+      String(rows[i].user_email || '').trim().toLowerCase() === cleanEmail &&
+      String(rows[i].source_type || '').toUpperCase() === sourceType &&
+      String(rows[i].source_id || '').trim() === String(sourceId).trim()
+    ) {
+      return 0; // Already awarded
+    }
+  }
+
+  var headers = sheet.getDataRange().getValues()[0];
+  var obj = {
+    tx_id: 'pt-' + Utilities.getUuid().slice(0, 10),
+    user_email: cleanEmail,
+    user_name: String(name || ''),
+    event_id: String(eventId || ''),
+    source_type: sourceType,
+    source_id: String(sourceId || ''),
+    points: Number(points),
+    description: String(description || ''),
+    created_at: new Date().toISOString(),
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+  return Number(points);
+}
+
+function getUserPointsSummary_(ss, email) {
+  var cleanEmail = String(email || '').trim().toLowerCase();
+  var rows = getSheetObjects_(ss, SHEET_NAMES.USER_POINTS);
+  var totalPoints = 0;
+  var transactions = [];
+
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var row = rows[i];
+    if (String(row.user_email || '').trim().toLowerCase() === cleanEmail) {
+      var pts = Number(row.points || 0);
+      totalPoints += pts;
+      transactions.push({
+        tx_id: String(row.tx_id || ''),
+        event_id: String(row.event_id || ''),
+        source_type: String(row.source_type || ''),
+        source_id: String(row.source_id || ''),
+        points: pts,
+        description: String(row.description || ''),
+        created_at: String(row.created_at || ''),
+      });
+    }
+  }
+
+  return { totalPoints: totalPoints, transactions: transactions };
+}
+
+function handleUserGetPoints_(ss, body) {
+  var user = verifyGoogleIdToken_(body.idToken);
+  var summary = getUserPointsSummary_(ss, user.email);
+  return {
+    ok: true,
+    user: user,
+    totalPoints: summary.totalPoints,
+    transactions: summary.transactions,
+  };
+}
+
+function handleUserCheckinEvent_(ss, body) {
+  var user = verifyGoogleIdToken_(body.idToken);
+  var eventId = String(body.eventId || '').trim();
+  if (!eventId) {
+    return { ok: false, error: 'Missing eventId' };
+  }
+
+  var evRow = findEventById_(ss, eventId);
+  if (!evRow) {
+    return { ok: false, error: 'Acara tidak dijumpai.' };
+  }
+
+  var awarded = awardUserPointsIfNew_(
+    ss,
+    user.email,
+    user.name,
+    eventId,
+    'CHECKIN',
+    eventId,
+    2,
+    'Check-in Kehadiran — ' + String(evRow.event_name || eventId)
+  );
+
+  var summary = getUserPointsSummary_(ss, user.email);
+  return {
+    ok: true,
+    alreadyClaimed: awarded === 0,
+    pointsAwarded: awarded,
+    totalPoints: summary.totalPoints,
+    transactions: summary.transactions,
+    event: {
+      event_id: String(evRow.event_id),
+      event_name: String(evRow.event_name || ''),
+    },
+  };
+}
+
+function handleUserClaimSpecialQr_(ss, body) {
+  var user = verifyGoogleIdToken_(body.idToken);
+  var qrId = String(body.qrId || '').trim();
+  if (!qrId) {
+    return { ok: false, error: 'Kod QR tidak sah.' };
+  }
+
+  var qrs = getSheetObjects_(ss, SHEET_NAMES.SPECIAL_QRS);
+  var targetQr = null;
+  for (var i = 0; i < qrs.length; i++) {
+    if (String(qrs[i].qr_id || '').trim() === qrId) {
+      targetQr = qrs[i];
+      break;
+    }
+  }
+
+  if (!targetQr) {
+    return { ok: false, error: 'Kod QR khas tidak dijumpai.' };
+  }
+  if (String(targetQr.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
+    return { ok: false, error: 'Kod QR khas ini telah dinyahaktifkan oleh penganjur.' };
+  }
+
+  var pts = Number(targetQr.points || 0);
+  var evId = String(targetQr.event_id || '').trim();
+  var awarded = awardUserPointsIfNew_(
+    ss,
+    user.email,
+    user.name,
+    evId,
+    'SPECIAL_QR',
+    qrId,
+    pts,
+    'QR Khas: ' + String(targetQr.title || qrId)
+  );
+
+  var summary = getUserPointsSummary_(ss, user.email);
+  return {
+    ok: true,
+    alreadyClaimed: awarded === 0,
+    pointsAwarded: awarded,
+    totalPoints: summary.totalPoints,
+    transactions: summary.transactions,
+    qr: {
+      qr_id: qrId,
+      event_id: evId,
+      title: String(targetQr.title || ''),
+      points: pts,
+    },
+  };
 }

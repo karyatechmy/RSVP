@@ -20,6 +20,7 @@ export default function SpeakerInvitePage() {
   const [presentationSlideUrl, setPresentationSlideUrl] = useState('');
   const [presentationVideoUrl, setPresentationVideoUrl] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
+  const [topicType, setTopicType] = useState('VOTE');
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -31,6 +32,9 @@ export default function SpeakerInvitePage() {
     try {
       const res = await getSpeakerInvite(token);
       setInvite(res.invite);
+      if (res.invite?.topic_type) {
+        setTopicType(res.invite.topic_type);
+      }
       if (res.speaker) {
         const sp = res.speaker;
         setName(sp.name || '');
@@ -42,6 +46,7 @@ export default function SpeakerInvitePage() {
         setPresentationSlideUrl(sp.presentation_slide_url || '');
         setPresentationVideoUrl(sp.presentation_video_url || '');
         setPosterUrl(sp.poster_url || '');
+        if (sp.topic_type) setTopicType(sp.topic_type);
       }
     } catch (err) {
       setLoadError(err.message || 'Pautan jemputan tidak sah atau telah tamat tempoh.');
@@ -69,6 +74,7 @@ export default function SpeakerInvitePage() {
         presentation_slide_url: presentationSlideUrl.trim(),
         presentation_video_url: presentationVideoUrl.trim(),
         poster_url: posterUrl.trim(),
+        topic_type: topicType,
       });
       setSubmittedSpeaker(res.speaker);
     } catch (err) {
@@ -120,10 +126,17 @@ export default function SpeakerInvitePage() {
           <div className="card shadow-sm mb-4">
             <div className="card-body p-4">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <span className={`badge ${isSpeaker ? 'text-bg-primary' : 'text-bg-info'}`}>
-                  <i className={`bi ${isSpeaker ? 'bi-mic-fill' : 'bi-person-badge-fill'} me-1`}></i>
-                  {isSpeaker ? 'Jemputan Speaker & Pembentangan' : 'Jemputan Tetamu Khas'}
-                </span>
+                <div className="d-flex flex-wrap gap-1">
+                  <span className={`badge ${isSpeaker ? 'text-bg-primary' : 'text-bg-info'}`}>
+                    <i className={`bi ${isSpeaker ? 'bi-mic-fill' : 'bi-person-badge-fill'} me-1`}></i>
+                    {isSpeaker ? 'Jemputan Speaker & Pembentangan' : 'Jemputan Tetamu Khas'}
+                  </span>
+                  {isSpeaker && (
+                    <span className={`badge ${topicType === 'KHAS' ? 'text-bg-warning' : 'text-bg-secondary'}`}>
+                      {topicType === 'KHAS' ? 'Topik Khas (Tanpa Undi)' : 'Topik Undian Jawatankuasa'}
+                    </span>
+                  )}
+                </div>
                 {invite.expires_at && (
                   <small className="text-body-secondary">
                     Sah sehingga: {invite.expires_at.slice(0, 10)}

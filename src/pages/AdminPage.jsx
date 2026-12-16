@@ -14,6 +14,8 @@ import AnalyticsCharts from '../components/AnalyticsCharts';
 import AdminManagementPanel from '../components/AdminManagementPanel';
 import UserParticipationPanel from '../components/UserParticipationPanel';
 import SpeakersPanel from '../components/SpeakersPanel';
+import TopicVotingPanel from '../components/TopicVotingPanel';
+import EventQrModal from '../components/EventQrModal';
 
 const SESSION_KEY = 'rsvp_admin_token';
 
@@ -73,6 +75,9 @@ export default function AdminPage() {
   const [users, setUsers] = useState([]);
   const [speakers, setSpeakers] = useState([]);
   const [speakerInvites, setSpeakerInvites] = useState([]);
+  const [topics, setTopics] = useState([]);
+  const [specialQRs, setSpecialQRs] = useState([]);
+  const [selectedEventForQr, setSelectedEventForQr] = useState(null);
   const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
   const [wasaplaConfigured, setWasaplaConfigured] = useState(false);
   const [backendOutdated, setBackendOutdated] = useState(false);
@@ -94,6 +99,7 @@ export default function AdminPage() {
   const [loadingRsvps, setLoadingRsvps] = useState(false);
 
   const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
+  const isCommittee = adminUser?.role === 'COMMITTEE';
 
   const loadDashboard = useCallback(async (token) => {
     if (!token) return;
@@ -119,10 +125,14 @@ export default function AdminPage() {
       setUsers(res.users || []);
       setSpeakers(res.speakers || []);
       setSpeakerInvites(res.speakerInvites || []);
+      setTopics(res.topics || []);
+      setSpecialQRs(res.specialQRs || []);
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
       setBackendOutdated(!hasNewBackend);
-      if (role !== 'SUPER_ADMIN') {
+      if (role === 'COMMITTEE') {
+        setActiveTab('topics');
+      } else if (role !== 'SUPER_ADMIN') {
         setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
       }
     } catch (err) {
@@ -134,6 +144,8 @@ export default function AdminPage() {
       setUsers([]);
       setSpeakers([]);
       setSpeakerInvites([]);
+      setTopics([]);
+      setSpecialQRs([]);
       sessionStorage.removeItem(SESSION_KEY);
       setIdToken('');
     } finally {
@@ -162,6 +174,8 @@ export default function AdminPage() {
     setUsers([]);
     setSpeakers([]);
     setSpeakerInvites([]);
+    setTopics([]);
+    setSpecialQRs([]);
     setError('');
     setActiveTab('dashboard');
   }
@@ -310,8 +324,10 @@ export default function AdminPage() {
         : activeTab === 'users'
           ? 'Peserta & Pelbagai Acara'
           : activeTab === 'speakers'
-            ? 'Speaker / Tetamu'
-            : 'Pengurusan Admin';
+            ? 'Speaker & Jemputan'
+            : activeTab === 'topics'
+              ? 'Undian Topik'
+              : 'Pengurusan Admin';
 
   return (
     <div
@@ -341,8 +357,13 @@ export default function AdminPage() {
             <ul className="navbar-nav ms-auto align-items-center gap-2">
               <li className="nav-item d-none d-sm-inline-block">
                 <span
-                  className={`badge ${isSuperAdmin ? 'text-bg-danger' : 'text-bg-primary'
-                    } text-uppercase`}
+                  className={`badge ${
+                    isSuperAdmin
+                      ? 'text-bg-danger'
+                      : isCommittee
+                      ? 'text-bg-info'
+                      : 'text-bg-primary'
+                  } text-uppercase`}
                 >
                   {adminUser?.role}
                 </span>
@@ -362,16 +383,18 @@ export default function AdminPage() {
                   <span className="d-none d-sm-inline ms-1">Muat Semula</span>
                 </button>
               </li>
-              <li className="nav-item">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(true)}
-                  className="btn btn-primary btn-sm"
-                >
-                  <i className="bi bi-plus-lg"></i>
-                  <span className="d-none d-sm-inline ms-1">Cipta Acara</span>
-                </button>
-              </li>
+              {!isCommittee && (
+                <li className="nav-item">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateModal(true)}
+                    className="btn btn-primary btn-sm"
+                  >
+                    <i className="bi bi-plus-lg"></i>
+                    <span className="d-none d-sm-inline ms-1">Cipta Acara</span>
+                  </button>
+                </li>
+              )}
               <li className="nav-item">
                 <button
                   type="button"
@@ -403,45 +426,66 @@ export default function AdminPage() {
               <ul className="nav sidebar-menu flex-column" role="menu">
                 <li className="nav-header">NAVIGASI UTAMA</li>
 
-                <li className="nav-item">
-                  <button
-                    type="button"
-                    onClick={() => selectNavTab('dashboard')}
-                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'dashboard' ? 'active' : ''
-                      }`}
-                  >
-                    <i className="nav-icon bi bi-speedometer2"></i>
-                    <p>Dashboard &amp; Analitik</p>
-                  </button>
-                </li>
+                {!isCommittee && (
+                  <>
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('dashboard')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'dashboard' ? 'active' : ''
+                          }`}
+                      >
+                        <i className="nav-icon bi bi-speedometer2"></i>
+                        <p>Dashboard &amp; Analitik</p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('events')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'events' ? 'active' : ''
+                          }`}
+                      >
+                        <i className="nav-icon bi bi-calendar-event"></i>
+                        <p>
+                          Senarai Acara
+                          <span className="nav-badge badge text-bg-secondary">{events.length}</span>
+                        </p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('speakers')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'speakers' ? 'active' : ''
+                          }`}
+                      >
+                        <i className="nav-icon bi bi-mic"></i>
+                        <p>
+                          Speaker &amp; Jemputan
+                          <span className="nav-badge badge text-bg-success">
+                            {isSuperAdmin ? speakers.length : speakerInvites.length}
+                          </span>
+                        </p>
+                      </button>
+                    </li>
+                  </>
+                )}
 
                 <li className="nav-item">
                   <button
                     type="button"
-                    onClick={() => selectNavTab('events')}
-                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'events' ? 'active' : ''
+                    onClick={() => selectNavTab('topics')}
+                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'topics' ? 'active' : ''
                       }`}
                   >
-                    <i className="nav-icon bi bi-calendar-event"></i>
+                    <i className="nav-icon bi bi-hand-thumbs-up"></i>
                     <p>
-                      Senarai Acara
-                      <span className="nav-badge badge text-bg-secondary">{events.length}</span>
-                    </p>
-                  </button>
-                </li>
-
-                <li className="nav-item">
-                  <button
-                    type="button"
-                    onClick={() => selectNavTab('speakers')}
-                    className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'speakers' ? 'active' : ''
-                      }`}
-                  >
-                    <i className="nav-icon bi bi-mic"></i>
-                    <p>
-                      Speaker &amp; Jemputan
-                      <span className="nav-badge badge text-bg-success">
-                        {isSuperAdmin ? speakers.length : speakerInvites.length}
+                      Undian Topik
+                      <span className="nav-badge badge text-bg-primary">
+                        {topics.filter((t) => (t.topic_type || 'VOTE') === 'VOTE').length}
                       </span>
                     </p>
                   </button>
@@ -545,7 +589,7 @@ export default function AdminPage() {
                 </div>
               )}
 
-              {!isSuperAdmin && (
+              {!isSuperAdmin && !isCommittee && (
                 <div className="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3">
                   <i className="bi bi-info-circle-fill"></i>
                   <span>
@@ -810,6 +854,15 @@ export default function AdminPage() {
                                   <div className="d-inline-flex flex-wrap justify-content-end gap-1">
                                     <button
                                       type="button"
+                                      onClick={() => setSelectedEventForQr(ev)}
+                                      className="btn btn-outline-dark btn-sm py-0 px-2"
+                                      title="QR Check-in & QR Khas"
+                                    >
+                                      <i className="bi bi-qr-code me-1"></i>
+                                      QR
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => setEditingEvent(ev)}
                                       className="btn btn-outline-info btn-sm py-0 px-2"
                                       title="Edit Acara"
@@ -888,7 +941,17 @@ export default function AdminPage() {
                 />
               )}
 
-              {/* TAB 5: SUPER_ADMIN ADMIN MANAGEMENT */}
+              {/* TAB 5: TOPIC VOTING (COMMITTEE + ADMIN + SUPER_ADMIN) */}
+              {activeTab === 'topics' && (
+                <TopicVotingPanel
+                  idToken={idToken}
+                  isCommittee={isCommittee}
+                  topics={topics}
+                  onTopicsUpdated={(updated) => setTopics(updated)}
+                />
+              )}
+
+              {/* TAB 6: SUPER_ADMIN ADMIN MANAGEMENT */}
               {activeTab === 'admins' && isSuperAdmin && (
                 <AdminManagementPanel
                   idToken={idToken}
@@ -944,6 +1007,16 @@ export default function AdminPage() {
           wasaplaConfigured={wasaplaConfigured}
           onRsvpsUpdated={setRsvps}
           onClose={() => setSelectedEventForRsvps(null)}
+        />
+      )}
+
+      {selectedEventForQr && (
+        <EventQrModal
+          idToken={idToken}
+          event={selectedEventForQr}
+          specialQRs={specialQRs}
+          onQRsUpdated={(updated) => setSpecialQRs(updated)}
+          onClose={() => setSelectedEventForQr(null)}
         />
       )}
     </div>

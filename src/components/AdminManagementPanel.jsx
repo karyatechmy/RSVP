@@ -3,16 +3,18 @@ import { adminAddAdmin, adminRemoveAdmin } from '../lib/api';
 
 export default function AdminManagementPanel({ idToken, admins, currentAdminEmail, onAdminsUpdated }) {
   const [newEmail, setNewEmail] = useState('');
-  const [roleFilter, setRoleFilter] = useState('ADMIN'); // 'ADMIN' | 'ALL'
+  const [newRole, setNewRole] = useState('ADMIN');
+  const [roleFilter, setRoleFilter] = useState('ALL'); // 'ALL' | 'ADMIN' | 'COMMITTEE'
   const [submitting, setSubmitting] = useState(false);
   const [removingEmail, setRemovingEmail] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const adminOnlyCount = admins.filter((a) => a.role === 'ADMIN').length;
+  const committeeCount = admins.filter((a) => a.role === 'COMMITTEE').length;
   const superAdminCount = admins.filter((a) => a.role === 'SUPER_ADMIN').length;
 
   const filteredAdmins =
-    roleFilter === 'ADMIN' ? admins.filter((a) => a.role === 'ADMIN') : admins;
+    roleFilter === 'ALL' ? admins : admins.filter((a) => a.role === roleFilter);
 
   async function handleAddAdmin(e) {
     e.preventDefault();
@@ -22,12 +24,12 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
     setSubmitting(true);
     setFeedback({ type: '', message: '' });
     try {
-      const res = await adminAddAdmin(idToken, cleanEmail);
+      const res = await adminAddAdmin(idToken, cleanEmail, newRole);
       onAdminsUpdated(res.admins || []);
       setNewEmail('');
       setFeedback({
         type: 'success',
-        message: `Berjaya menambah ${cleanEmail} sebagai ADMIN. Akaun ini kini dibenarkan log masuk ke portal Admin.`,
+        message: `Berjaya menambah ${cleanEmail} sebagai ${newRole}.`,
       });
     } catch (err) {
       setFeedback({
@@ -95,7 +97,19 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                     placeholder="nama@gmail.com"
                   />
                 </div>
-                <div className="form-text">Peranan ditetapkan automatik sebagai <code>ADMIN</code>.</div>
+                <div className="form-text">Pilih peranan yang dibenarkan di portal.</div>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Peranan</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value)}
+                >
+                  <option value="ADMIN">ADMIN (Urus Acara &amp; Undi)</option>
+                  <option value="COMMITTEE">COMMITTEE (Undi Topik Sahaja)</option>
+                </select>
               </div>
 
               {feedback.message && (
@@ -129,17 +143,24 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
             <div className="btn-group btn-group-sm ms-auto" role="group">
               <button
                 type="button"
-                onClick={() => setRoleFilter('ADMIN')}
-                className={`btn ${roleFilter === 'ADMIN' ? 'btn-primary' : 'btn-outline-secondary'}`}
-              >
-                role=ADMIN ({adminOnlyCount})
-              </button>
-              <button
-                type="button"
                 onClick={() => setRoleFilter('ALL')}
                 className={`btn ${roleFilter === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'}`}
               >
-                Semua ({adminOnlyCount + superAdminCount})
+                Semua ({adminOnlyCount + committeeCount + superAdminCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('ADMIN')}
+                className={`btn ${roleFilter === 'ADMIN' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              >
+                ADMIN ({adminOnlyCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('COMMITTEE')}
+                className={`btn ${roleFilter === 'COMMITTEE' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              >
+                COMMITTEE ({committeeCount})
               </button>
             </div>
           </div>
@@ -175,7 +196,11 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                         <td>
                           <span
                             className={`badge ${
-                              a.role === 'SUPER_ADMIN' ? 'text-bg-danger' : 'text-bg-primary'
+                              a.role === 'SUPER_ADMIN'
+                                ? 'text-bg-danger'
+                                : a.role === 'COMMITTEE'
+                                ? 'text-bg-info'
+                                : 'text-bg-primary'
                             }`}
                           >
                             {a.role}
@@ -188,7 +213,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                           {a.added_at ? String(a.added_at).slice(0, 10) : '—'}
                         </td>
                         <td className="text-end pe-3">
-                          {a.role === 'ADMIN' ? (
+                          {a.role !== 'SUPER_ADMIN' ? (
                             <button
                               type="button"
                               disabled={removingEmail === a.email}

@@ -4,6 +4,8 @@ import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import EventPage from './pages/EventPage';
 import SpeakerInvitePage from './pages/SpeakerInvitePage';
+import LoginPage from './pages/LoginPage';
+import QrClaimPage from './pages/QrClaimPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
@@ -57,6 +59,9 @@ function AppLayout() {
           <Route path="/" element={<HomePage />} />
           <Route path="/event/:eventId" element={<EventPage />} />
           <Route path="/speaker-invite/:token" element={<SpeakerInvitePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/checkin/:eventId" element={<QrClaimPage mode="checkin" />} />
+          <Route path="/claim-qr/:qrId" element={<QrClaimPage mode="special" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
