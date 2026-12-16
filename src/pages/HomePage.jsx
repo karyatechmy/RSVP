@@ -3,12 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { formatEventSchedule, slugifyEventId } from '../lib/calendar';
-import { applyHomeSeo } from '../lib/seo';
+import { HOME_FAQS, applyHomeSeo } from '../lib/seo';
 
 const PUBLIC_EVENTS_CACHE_KEY = 'rsvp_public_events_v1';
 
 export default function HomePage() {
   const [eventSlug, setEventSlug] = useState('');
+  const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [events, setEvents] = useState(() => {
     try {
       const cached = sessionStorage.getItem(PUBLIC_EVENTS_CACHE_KEY);
@@ -197,6 +198,85 @@ export default function HomePage() {
           ))}
         </div>
       )}
+
+      <hr className="my-5" />
+
+      {/* Tentang Platform (GEO + AIO) & Soalan Lazim (AEO) */}
+      <div className="row g-4 align-items-start">
+        <div className="col-lg-5">
+          <div className="card shadow-sm h-100">
+            <div className="card-body p-4">
+              <h2 className="h5 fw-bold mb-2">
+                <i className="bi bi-info-circle-fill text-primary me-2"></i>
+                Tentang RSVP Portal Malaysia
+              </h2>
+              <p className="small text-body-secondary mb-3">
+                <strong>RSVP Portal Malaysia</strong> ialah platform pendaftaran pelbagai acara (
+                <em>Multi-Event RSVP</em>) berasaskan awan untuk penganjur seminar, persidangan,
+                bengkel, dan majlis korporat di Kuantan, Pahang, Lembah Klang serta seluruh Malaysia.
+              </p>
+              <ul className="list-unstyled small mb-0">
+                <li className="mb-2 d-flex align-items-start gap-2">
+                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <span>
+                    <strong>Google SSO &amp; Emel:</strong> Pengesahan pantas dengan integrasi terus
+                    ke Google Calendar.
+                  </span>
+                </li>
+                <li className="mb-2 d-flex align-items-start gap-2">
+                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <span>
+                    <strong>Kod QR &amp; WhatsApp Automatik:</strong> Check-in lokasi majlis, mata
+                    ganjaran peserta, dan pengesahan Wasapla.org.
+                  </span>
+                </li>
+                <li className="d-flex align-items-start gap-2">
+                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <span>
+                    <strong>Pengurusan Penceramah:</strong> Pautan jemputan selamat untuk tajuk,
+                    Google Slides, video, dan poster.
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-lg-7">
+          <h2 className="h5 fw-bold mb-3">
+            <i className="bi bi-question-circle-fill text-primary me-2"></i>
+            Soalan Lazim (FAQ)
+          </h2>
+          <div className="accordion shadow-sm" id="rsvpFaqAccordion">
+            {HOME_FAQS.map((item, idx) => {
+              const isOpen = openFaqIdx === idx;
+              return (
+                <div key={item.q} className="accordion-item">
+                  <h3 className="accordion-header">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
+                      className={`accordion-button py-2 px-3 small fw-semibold ${
+                        isOpen ? '' : 'collapsed'
+                      }`}
+                      aria-expanded={isOpen}
+                    >
+                      {item.q}
+                    </button>
+                  </h3>
+                  {isOpen && (
+                    <div className="accordion-collapse collapse show">
+                      <div className="accordion-body py-2 px-3 small text-body-secondary">
+                        {item.a}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

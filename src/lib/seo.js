@@ -24,10 +24,33 @@ function setJsonLd(id, data) {
   script.textContent = JSON.stringify(data);
 }
 
+export const HOME_FAQS = [
+  {
+    q: 'Macam mana cara peserta sahkan kehadiran guna sistem RSVP ini?',
+    a: 'Peserta cuma perlu buka pautan acara, pilih status Hadir, Mungkin, atau Tidak Hadir, dan sahkan menggunakan akaun Google atau emel dalam masa kurang 30 saat.',
+  },
+  {
+    q: 'Boleh ke penganjur hantar pengesahan WhatsApp automatik selepas peserta daftar?',
+    a: 'Ya, penganjur hanya perlu aktifkan tetapan Auto-Reply WhatsApp pada acara tersebut untuk menghantar mesej pengesahan terus ke nombor telefon peserta.',
+  },
+  {
+    q: 'Macam mana penganjur nak rekod kehadiran peserta di pintu masuk majlis?',
+    a: 'Penganjur boleh muat turun QR Check-In daripada papan pemuka Admin; peserta hanya imbas QR tersebut di lokasi untuk merekodkan kehadiran dan mengumpul mata ganjaran.',
+  },
+  {
+    q: 'Boleh ke seorang peserta mendaftar lebih daripada satu acara?',
+    a: 'Boleh, sistem menyokong pendaftaran pelbagai acara menggunakan akaun Google atau emel yang sama tanpa bertindih dengan rekod acara lain.',
+  },
+  {
+    q: 'Bagaimana cara penceramah menghantar tajuk, slaid, dan poster pembentangan mereka?',
+    a: 'Admin hanya perlu jana pautan jemputan dinamik dan kongsikan kepada penceramah untuk mereka isi profil serta pautan Google Slides, video, dan poster terus ke sistem.',
+  },
+];
+
 export function applyHomeSeo(events = []) {
   const title = 'RSVP Portal — Senarai Acara & Pendaftaran Kehadiran';
   const desc =
-    'Portal pendaftaran acara dan pengesahan kehadiran (RSVP) dalam talian. Semak jadual acara, penceramah, lokasi Google Maps, dan daftar kehadiran dengan mudah.';
+    'Portal pendaftaran acara dan pengesahan kehadiran (RSVP) dalam talian di Malaysia. Semak jadual acara, penceramah, lokasi Google Maps, dan daftar kehadiran dengan mudah.';
 
   document.title = title;
   setMetaTag('name', 'description', desc);
@@ -37,9 +60,29 @@ export function applyHomeSeo(events = []) {
   setMetaTag('name', 'twitter:title', title);
   setMetaTag('name', 'twitter:description', desc);
 
+  const graph = [
+    {
+      '@type': 'Organization',
+      name: 'RSVP Portal Malaysia',
+      description:
+        'Platform pengurusan pendaftaran pelbagai acara (Multi-Event RSVP), jemputan penceramah, kod QR kehadiran, dan notifikasi WhatsApp automatik di Malaysia.',
+      areaServed: 'Malaysia',
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    },
+  ];
+
   if (events.length > 0) {
-    setJsonLd('dynamic-jsonld', {
-      '@context': 'https://schema.org',
+    graph.push({
       '@type': 'ItemList',
       name: 'Senarai Acara RSVP Aktif',
       numberOfItems: events.length,
@@ -50,9 +93,12 @@ export function applyHomeSeo(events = []) {
         name: ev.event_name,
       })),
     });
-  } else {
-    setJsonLd('dynamic-jsonld', null);
   }
+
+  setJsonLd('dynamic-jsonld', {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  });
 }
 
 export function applyEventSeo(event) {
