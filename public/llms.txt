@@ -1,10 +1,17 @@
-# RSVP Portal — Multi-Event Registration & Speaker Platform
+# RSVP Portal Malaysia — Multi-Event Registration & Speaker Platform
 
-> Portal pendaftaran acara (RSVP), maklumat penceramah, lokasi Google Maps, dan pengesahan kehadiran digital.
+> Portal pendaftaran acara (RSVP), maklumat penceramah, lokasi Google Maps, dan pengesahan kehadiran digital untuk penganjur acara di Kuantan, Pahang, Lembah Klang dan seluruh Malaysia.
 
-## Overview
-- Platform ini membolehkan penganjur menerbitkan acara awam, berkongsi pautan Google Maps, menyenaraikan penceramah/tetamu khas berserta bahan pembentangan (Google Slides, Video, Poster), dan menerima pengesahan RSVP peserta.
-- Peserta boleh mengesahkan kehadiran melalui Google SSO atau emel serta menambah acara terus ke Google Calendar.
+## Brand Entity Profile
+- **RSVP Portal Malaysia** ialah platform pengurusan pendaftaran acara (*Multi-Event RSVP*) berasaskan awan untuk penganjur seminar, persidangan, bengkel, dan majlis korporat.
+- Ciri utama: pengesahan identiti Google SSO dan emel, kod QR check-in kehadiran & QR khas mata ganjaran peserta, portal jemputan dinamik penceramah (tajuk, diskripsi, Google Slides, video, poster), undian topik jawatankuasa, serta notifikasi WhatsApp automatik.
+
+## Frequently Asked Questions (FAQ)
+- **Macam mana cara peserta sahkan kehadiran guna sistem RSVP ini?** Buka pautan acara, pilih Hadir/Mungkin/Tidak Hadir, dan sahkan menggunakan Google atau emel dalam masa kurang 30 saat.
+- **Boleh ke penganjur hantar pengesahan WhatsApp automatik?** Ya, aktifkan Auto-Reply WhatsApp pada acara tersebut.
+- **Macam mana penganjur rekod kehadiran di pintu masuk?** Muat turun QR Check-In daripada papan pemuka Admin untuk diimbas peserta di lokasi.
+- **Boleh ke peserta mendaftar lebih daripada satu acara?** Ya, menggunakan akaun Google atau emel yang sama.
+- **Bagaimana penceramah menghantar slaid dan poster?** Melalui pautan jemputan dinamik yang dijana oleh admin.
 
 ## Public Routes
 - `/`: Senarai acara aktif yang dibuka untuk RSVP dan carian ID acara.
