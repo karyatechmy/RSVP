@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
-import { formatEventSchedule, slugifyEventId } from '../lib/calendar';
+import { formatEventSchedule, slugifyEventId, sortEventsByNearestDate } from '../lib/calendar';
 import { HOME_FAQS, applyHomeSeo } from '../lib/seo';
 
 const PUBLIC_EVENTS_CACHE_KEY = 'rsvp_public_events_v1';
@@ -13,7 +13,7 @@ export default function HomePage() {
   const [events, setEvents] = useState(() => {
     try {
       const cached = sessionStorage.getItem(PUBLIC_EVENTS_CACHE_KEY);
-      return cached ? JSON.parse(cached) : [];
+      return cached ? sortEventsByNearestDate(JSON.parse(cached)) : [];
     } catch {
       return [];
     }
@@ -30,7 +30,7 @@ export default function HomePage() {
     listPublicEvents()
       .then((res) => {
         if (!active) return;
-        const list = res.events || [];
+        const list = sortEventsByNearestDate(res.events || []);
         setEvents(list);
         setBackendOutdated(false);
         try {
