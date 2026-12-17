@@ -4,17 +4,21 @@ import { adminAddAdmin, adminRemoveAdmin } from '../lib/api';
 export default function AdminManagementPanel({ idToken, admins, currentAdminEmail, onAdminsUpdated }) {
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState('ADMIN');
-  const [roleFilter, setRoleFilter] = useState('ALL'); // 'ALL' | 'ADMIN' | 'COMMITTEE'
+  const [roleFilter, setRoleFilter] = useState('ALL'); // 'ALL' | 'ADMIN' | 'PANEL'
   const [submitting, setSubmitting] = useState(false);
   const [removingEmail, setRemovingEmail] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const adminOnlyCount = admins.filter((a) => a.role === 'ADMIN').length;
-  const committeeCount = admins.filter((a) => a.role === 'COMMITTEE').length;
+  const panelCount = admins.filter((a) => a.role === 'PANEL' || a.role === 'COMMITTEE').length;
   const superAdminCount = admins.filter((a) => a.role === 'SUPER_ADMIN').length;
 
   const filteredAdmins =
-    roleFilter === 'ALL' ? admins : admins.filter((a) => a.role === roleFilter);
+    roleFilter === 'ALL'
+      ? admins
+      : roleFilter === 'PANEL'
+      ? admins.filter((a) => a.role === 'PANEL' || a.role === 'COMMITTEE')
+      : admins.filter((a) => a.role === roleFilter);
 
   async function handleAddAdmin(e) {
     e.preventDefault();
@@ -108,7 +112,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                   onChange={(e) => setNewRole(e.target.value)}
                 >
                   <option value="ADMIN">ADMIN (Urus Acara &amp; Undi)</option>
-                  <option value="COMMITTEE">COMMITTEE (Undi Topik Sahaja)</option>
+                  <option value="PANEL">PANEL (Undi Topik Sahaja)</option>
                 </select>
               </div>
 
@@ -146,7 +150,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                 onClick={() => setRoleFilter('ALL')}
                 className={`btn ${roleFilter === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'}`}
               >
-                Semua ({adminOnlyCount + committeeCount + superAdminCount})
+                Semua ({adminOnlyCount + panelCount + superAdminCount})
               </button>
               <button
                 type="button"
@@ -157,10 +161,10 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
               </button>
               <button
                 type="button"
-                onClick={() => setRoleFilter('COMMITTEE')}
-                className={`btn ${roleFilter === 'COMMITTEE' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setRoleFilter('PANEL')}
+                className={`btn ${roleFilter === 'PANEL' ? 'btn-primary' : 'btn-outline-secondary'}`}
               >
-                COMMITTEE ({committeeCount})
+                PANEL ({panelCount})
               </button>
             </div>
           </div>
@@ -198,7 +202,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                             className={`badge ${
                               a.role === 'SUPER_ADMIN'
                                 ? 'text-bg-danger'
-                                : a.role === 'COMMITTEE'
+                                : a.role === 'PANEL' || a.role === 'COMMITTEE'
                                 ? 'text-bg-info'
                                 : 'text-bg-primary'
                             }`}

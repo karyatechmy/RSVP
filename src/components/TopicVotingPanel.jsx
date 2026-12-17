@@ -7,17 +7,25 @@ export default function TopicVotingPanel({
   topics = [],
   onTopicsUpdated,
 }) {
-  const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'VOTE' | 'KHAS'
+  const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'VOTE' | 'PENDING' | 'APPROVED' | 'KHAS'
   const [comments, setComments] = useState({});
   const [submittingId, setSubmittingId] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const filtered = topics.filter((t) => {
+    const tType = t.topic_type || 'VOTE';
+    const status = t.approval_status || (tType === 'KHAS' ? 'KHAS' : 'PENDING');
     if (filterType === 'ALL') return true;
-    return (t.topic_type || 'VOTE') === filterType;
+    if (filterType === 'VOTE') return tType === 'VOTE';
+    if (filterType === 'PENDING') return tType === 'VOTE' && status === 'PENDING';
+    if (filterType === 'APPROVED') return status === 'APPROVED' || tType === 'KHAS';
+    return tType === filterType;
   });
 
   const voteRequiredCount = topics.filter((t) => (t.topic_type || 'VOTE') === 'VOTE').length;
+  const pendingCount = topics.filter(
+    (t) => (t.topic_type || 'VOTE') === 'VOTE' && (t.approval_status || 'PENDING') === 'PENDING'
+  ).length;
   const khasCount = topics.filter((t) => t.topic_type === 'KHAS').length;
 
   async function handleVote(speakerId, vote) {
@@ -57,9 +65,12 @@ export default function TopicVotingPanel({
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
           <span className="small text-body-secondary">
-            Jawatankuasa (<strong>COMMITTEE</strong>) dan <strong>ADMIN</strong> perlu mengundi topik
-            bertanda <span className="badge text-bg-primary">VOTE</span>. Topik bertanda{' '}
-            <span className="badge text-bg-warning">KHAS</span> tidak memerlukan undian.
+            <strong>PANEL</strong> dan <strong>ADMIN</strong> mengundi topik bertanda{' '}
+            <span className="badge text-bg-primary">VOTE</span>. Topik yang dihantar tidak akan
+            dipaparkan di halaman acara sehingga{' '}
+            <strong>semua panel &amp; admin selesai mengundi dengan keputusan menang</strong>{' '}
+            (Setuju &gt; Tidak Setuju). Topik <span className="badge text-bg-warning">KHAS</span>{' '}
+            dipaparkan tanpa undian.
           </span>
         </div>
         <div className="btn-group btn-group-sm" role="group">
@@ -72,10 +83,17 @@ export default function TopicVotingPanel({
           </button>
           <button
             type="button"
+            onClick={() => setFilterType('PENDING')}
+            className={`btn ${filterType === 'PENDING' ? 'btn-primary' : 'btn-outline-secondary'}`}
+          >
+            Menunggu ({pendingCount})
+          </button>
+          <button
+            type="button"
             onClick={() => setFilterType('VOTE')}
             className={`btn ${filterType === 'VOTE' ? 'btn-primary' : 'btn-outline-secondary'}`}
           >
-            Perlu Undi ({voteRequiredCount})
+            Semua Undian ({voteRequiredCount})
           </button>
           <button
             type="button"
@@ -101,8 +119,25 @@ export default function TopicVotingPanel({
         <div className="row g-3">
           {filtered.map((t) => {
             const isKhas = t.topic_type === 'KHAS';
-            const votes = t.votes || { approve: 0, reject: 0, total: 0, myVote: '', myComment: '' };
+            const votes = t.votes || { approve: 0, reject: 0, total: 0, myVote: '', myComment: '', voters: [] };
+            const roster = Array.isArray(t.voter_roster) && t.voter_roster.length > 0
+              ? t.voter_roster
+              : votes.voters || [];
+            const eligibleCount = Number(t.eligible_count ?? roster.length ?? 0);
+            const votedCount = Number(t.voted_count ?? votes.total ?? 0);
+            const approvalStatus = t.approval_status || (isKhas ? 'KHAS' : 'PENDING');
             const isBusy = submittingId === t.speaker_id;
+
+            const statusBadge = isKhas
+              ? { cls: 'text-bg-warning', label: 'Topik Khas • Dipaparkan' }
+              : approvalStatus === 'APPROVED'
+              ? { cls: 'text-bg-success', label: 'Lulus • Dipaparkan di Acara' }
+              : approvalStatus === 'REJECTED'
+              ? { cls: 'text-bg-danger', label: 'Ditolak • Tidak Dipaparkan' }
+              : {
+                  cls: 'text-bg-secondary',
+                  label: `Menunggu Undian (${votedCount}/${eligibleCount || '?'} Panel/Admin)`,
+                };
 
             return (
               <div key={t.speaker_id} className="col-lg-6">
@@ -199,11 +234,12 @@ export default function TopicVotingPanel({
                       {isKhas ? (
                         <div className="alert alert-warning py-2 px-3 small mb-0">
                           <i className="bi bi-star-fill me-1"></i>
-                          Topik bertanda <strong>KHAS</strong> tidak memerlukan undian jawatankuasa.
+                          Topik bertanda <strong>KHAS</strong> tidak memerlukan undian dan terus dipaparkan di halaman acara.
                         </div>
                       ) : (
                         <div>
-                          <div className="d-flex justify-content-between align-items-center small mb-2">
+                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 small mb-2">
+                            <span className={`badge ${statusBadge.cls}`}>{statusBadge.label}</span>
                             <div>
                               <span className="badge text-bg-success me-1">
                                 Setuju: {votes.approve}
@@ -212,15 +248,61 @@ export default function TopicVotingPanel({
                                 Tidak Setuju: {votes.reject}
                               </span>
                             </div>
-                            {votes.myVote && (
-                              <span className="text-body-secondary">
-                                Undian anda:{' '}
-                                <strong>
-                                  {votes.myVote === 'APPROVE' ? 'Setuju' : 'Tidak Setuju'}
-                                </strong>
-                              </span>
-                            )}
                           </div>
+
+                          {votes.myVote && (
+                            <div className="small text-body-secondary mb-2">
+                              Undian anda:{' '}
+                              <strong>
+                                {votes.myVote === 'APPROVE' ? 'Setuju' : 'Tidak Setuju'}
+                              </strong>
+                            </div>
+                          )}
+
+                          {/* Senarai Panel & Admin Pengundi */}
+                          {roster.length > 0 && (
+                            <div className="border rounded bg-body-tertiary p-2 mb-2">
+                              <div className="small fw-semibold mb-1 text-body-secondary">
+                                <i className="bi bi-people-fill me-1"></i>
+                                Senarai Panel &amp; Admin ({votedCount}/{eligibleCount} telah mengundi)
+                              </div>
+                              <div className="d-flex flex-column gap-1" style={{ maxHeight: 150, overflowY: 'auto' }}>
+                                {roster.map((vr) => (
+                                  <div
+                                    key={vr.email}
+                                    className="d-flex align-items-center justify-content-between gap-2 small bg-white border rounded px-2 py-1"
+                                  >
+                                    <div className="text-truncate">
+                                      <span className="fw-medium">{vr.email}</span>
+                                      <span className="badge text-bg-light border ms-1" style={{ fontSize: 10 }}>
+                                        {vr.role || 'PANEL'}
+                                      </span>
+                                      {vr.comment && (
+                                        <span className="text-body-secondary ms-1 fst-italic">
+                                          “{vr.comment}”
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span
+                                      className={`badge flex-shrink-0 ${
+                                        vr.vote === 'APPROVE'
+                                          ? 'text-bg-success'
+                                          : vr.vote === 'REJECT'
+                                          ? 'text-bg-danger'
+                                          : 'text-bg-secondary'
+                                      }`}
+                                    >
+                                      {vr.vote === 'APPROVE'
+                                        ? 'Setuju'
+                                        : vr.vote === 'REJECT'
+                                        ? 'Tidak Setuju'
+                                        : 'Belum Undi'}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
                           <div className="input-group input-group-sm mb-2">
                             <input

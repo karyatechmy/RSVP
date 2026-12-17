@@ -143,7 +143,12 @@ var VALID_VOTES = ['APPROVE', 'REJECT'];
 var VALID_AUTH_MODES = ['SSO_ONLY', 'EMAIL_ONLY', 'BOTH'];
 var VALID_EVENT_STATUSES = ['DRAFT', 'ACTIVE', 'CLOSED'];
 var VALID_RSVP_STATUSES = ['GOING', 'MAYBE', 'NOT_GOING'];
-var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'COMMITTEE'];
+var VALID_ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'PANEL', 'COMMITTEE'];
+
+function isPanelOnlyRole_(role) {
+  var r = String(role || '').trim().toUpperCase();
+  return r === 'PANEL' || r === 'COMMITTEE';
+}
 
 /**
  * Run this once manually from the Apps Script Editor to initialize or migrate tabs and headers.
@@ -378,6 +383,7 @@ function handleListPublicEvents_(ss, limit) {
   var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
   var speakersData = getSpeakersMap_(ss);
+  var topicApprovalMap = getTopicApprovalMap_(ss, speakersData.list);
 
   var countsByEvent = buildRsvpCountsMap_(rsvps);
   var list = [];
@@ -404,10 +410,12 @@ function handleListPublicEvents_(ss, limit) {
       max_capacity: Number(ev.max_capacity || 0),
       status: 'ACTIVE',
       image_url: String(ev.image_url || ''),
-      speakers: resolveEventSpeakers_(ev.speakers, speakersData.map),
+      speakers: resolvePublicEventSpeakers_(ev.speakers, speakersData.map, topicApprovalMap),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
     });
   }
+
+  sortEventsByNearestDate_(list);
 
   var result = { ok: true, events: list };
   try {
@@ -417,6 +425,53 @@ function handleListPublicEvents_(ss, limit) {
     return { ok: true, events: list.slice(0, limit) };
   }
   return result;
+}
+
+function parseEventDateTimeMs_(dateStr, timeStr, fallbackTime) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) {
+    return NaN;
+  }
+  var cleanDate = String(dateStr).trim();
+  var parts = fallbackTime.split(':');
+  var hh = parts[0];
+  var mm = parts[1];
+  var ss = parts[2];
+  var match = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (match) {
+    hh = ('0' + match[1]).slice(-2);
+    mm = ('0' + match[2]).slice(-2);
+  }
+  return new Date(cleanDate + 'T' + hh + ':' + mm + ':' + ss).getTime();
+}
+
+function sortEventsByNearestDate_(events) {
+  var nowMs = Date.now();
+  events.sort(function (a, b) {
+    var aStart = parseEventDateTimeMs_(a.event_date, a.event_time, '00:00:00');
+    var bStart = parseEventDateTimeMs_(b.event_date, b.event_time, '00:00:00');
+    var aHasDate = !isNaN(aStart);
+    var bHasDate = !isNaN(bStart);
+
+    if (!aHasDate && !bHasDate) return 0;
+    if (!aHasDate) return 1;
+    if (!bHasDate) return -1;
+
+    var aEndRaw = parseEventDateTimeMs_(a.event_end_date || a.event_date, a.event_end_time, '23:59:59');
+    var bEndRaw = parseEventDateTimeMs_(b.event_end_date || b.event_date, b.event_end_time, '23:59:59');
+    var aEnd = !isNaN(aEndRaw) ? aEndRaw : aStart;
+    var bEnd = !isNaN(bEndRaw) ? bEndRaw : bStart;
+
+    var aUpcoming = aEnd >= nowMs;
+    var bUpcoming = bEnd >= nowMs;
+
+    if (aUpcoming !== bUpcoming) {
+      return aUpcoming ? -1 : 1;
+    }
+    if (aUpcoming) {
+      return aStart - bStart;
+    }
+    return bStart - aStart;
+  });
 }
 
 function handleApiSpeakers_(ss, speakerId) {
@@ -504,6 +559,7 @@ function handleGetEvent_(ss, eventId) {
 
   var stats = getEventStatsAndPreview_(ss, eventId);
   var speakersData = getSpeakersMap_(ss);
+  var topicApprovalMap = getTopicApprovalMap_(ss, speakersData.list);
 
   var result = {
     ok: true,
@@ -522,7 +578,7 @@ function handleGetEvent_(ss, eventId) {
       status: String(eventRow.status || 'ACTIVE'),
       image_url: String(eventRow.image_url || ''),
       auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
-      speakers: resolveEventSpeakers_(eventRow.speakers, speakersData.map),
+      speakers: resolvePublicEventSpeakers_(eventRow.speakers, speakersData.map, topicApprovalMap),
     },
     counts: stats.counts,
     attendeesPreview: stats.attendeesPreview,
@@ -760,7 +816,7 @@ function handleAdminPreviewEvent_(ss, body) {
 function handleAdminGetDashboard_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
   var isSuperAdmin = admin.role === 'SUPER_ADMIN';
-  var isCommittee = admin.role === 'COMMITTEE';
+  var isCommittee = isPanelOnlyRole_(admin.role);
 
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
@@ -859,8 +915,8 @@ function handleAdminGetDashboard_(ss, body) {
 
 function handleAdminCreateEvent_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  if (admin.role === 'COMMITTEE') {
-    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak dibenarkan mencipta acara.' };
+  if (isPanelOnlyRole_(admin.role)) {
+    return { ok: false, error: 'Akses ditolak: PANEL/COMMITTEE tidak dibenarkan mencipta acara.' };
   }
   var payload = body.event || {};
 
@@ -1167,8 +1223,8 @@ function handleAdminAddAdmin_(ss, body) {
   var headers = adminSheet.getDataRange().getValues()[0];
   var nowIso = new Date().toISOString();
   var targetRole = String(body.role || 'ADMIN').trim().toUpperCase();
-  if (targetRole !== 'ADMIN' && targetRole !== 'COMMITTEE') {
-    return { ok: false, error: 'Peranan tidak sah. Pilih ADMIN atau COMMITTEE.' };
+  if (targetRole !== 'ADMIN' && targetRole !== 'PANEL' && targetRole !== 'COMMITTEE') {
+    return { ok: false, error: 'Peranan tidak sah. Pilih ADMIN atau PANEL.' };
   }
   var adminObj = {
     email: email,
@@ -1181,6 +1237,7 @@ function handleAdminAddAdmin_(ss, body) {
     return adminObj[h] !== undefined ? adminObj[h] : '';
   });
   adminSheet.appendRow(rowValues);
+  invalidateAllPublicEventCaches_(ss);
 
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
@@ -1225,6 +1282,8 @@ function handleAdminRemoveAdmin_(ss, body) {
   if (!deleted) {
     return { ok: false, error: 'Admin tidak dijumpai: ' + targetEmail };
   }
+
+  invalidateAllPublicEventCaches_(ss);
 
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
   var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
@@ -1555,8 +1614,8 @@ function attachSpeakerToEvent_(ss, eventId, speakerId) {
 
 function handleAdminCreateSpeakerInvite_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  if (admin.role === 'COMMITTEE') {
-    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak dibenarkan menjana pautan jemputan.' };
+  if (isPanelOnlyRole_(admin.role)) {
+    return { ok: false, error: 'Akses ditolak: PANEL/COMMITTEE tidak dibenarkan menjana pautan jemputan.' };
   }
   var inviteType = String(body.inviteType || 'SPEAKER').trim().toUpperCase();
   if (VALID_INVITE_TYPES.indexOf(inviteType) === -1) {
@@ -1754,6 +1813,29 @@ function resolveEventSpeakers_(raw, speakersMap) {
   for (var i = 0; i < ids.length; i++) {
     if (speakersMap[ids[i]]) {
       result.push(speakersMap[ids[i]]);
+    }
+  }
+  return result;
+}
+
+function resolvePublicEventSpeakers_(raw, speakersMap, approvalMap) {
+  var list = resolveEventSpeakers_(raw, speakersMap);
+  var result = [];
+  for (var i = 0; i < list.length; i++) {
+    var sp = list[i];
+    var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
+    if (topicType === 'KHAS') {
+      result.push(sp);
+      continue;
+    }
+    var isTopicCandidate = sp.speaker_type === 'SPEAKER' || Boolean(sp.presentation_title);
+    if (!isTopicCandidate) {
+      result.push(sp);
+      continue;
+    }
+    var status = approvalMap && approvalMap[sp.speaker_id];
+    if (status && status.is_approved) {
+      result.push(sp);
     }
   }
   return result;
@@ -2359,8 +2441,8 @@ function requireSuperAdmin_(ss, idToken) {
 
 function assertEventAccess_(admin, eventCreatedByEmail) {
   if (admin.role === 'SUPER_ADMIN') return;
-  if (admin.role === 'COMMITTEE') {
-    throw new Error('Akses ditolak: COMMITTEE tidak dibenarkan menguruskan acara.');
+  if (isPanelOnlyRole_(admin.role)) {
+    throw new Error('Akses ditolak: PANEL/COMMITTEE tidak dibenarkan menguruskan acara.');
   }
   if (!eventCreatedByEmail || eventCreatedByEmail !== admin.email) {
     throw new Error('Akses ditolak: ADMIN hanya boleh menguruskan acara yang dicipta oleh anda sendiri.');
@@ -2391,6 +2473,21 @@ function getSpreadsheet_() {
     return active;
   }
   throw new Error('No spreadsheet found. Bind this script to a Google Sheet or set SPREADSHEET_ID in Script Properties.');
+}
+
+function invalidateAllPublicEventCaches_(ss) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var keys = ['public_events_v1', 'speakers_map_v1'];
+    var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+    for (var i = 0; i < events.length; i++) {
+      var id = String(events[i].event_id || '').trim();
+      if (id) {
+        keys.push('event_' + id.slice(0, 120));
+      }
+    }
+    cache.removeAll(keys);
+  } catch (e) {}
 }
 
 function invalidatePublicCache_(eventId) {
@@ -2591,52 +2688,143 @@ function formatSheetTime_(val) {
 }
 
 /* ============================================================================
- * Topic Voting (COMMITTEE + ADMIN + SUPER_ADMIN)
+ * Topic Voting (PANEL + COMMITTEE + ADMIN + SUPER_ADMIN)
  * ========================================================================== */
 
-function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
-  var votes = getSheetObjects_(ss, SHEET_NAMES.TOPIC_VOTES);
-  var voteStats = {};
+function getEligibleTopicVoters_(ss) {
+  var rows = getSheetObjects_(ss, SHEET_NAMES.ADMINS);
+  var seen = {};
+  var voters = [];
+  for (var i = 0; i < rows.length; i++) {
+    var email = String(rows[i].email || '').trim().toLowerCase();
+    var role = String(rows[i].role || 'ADMIN').trim().toUpperCase();
+    if (!email || seen[email]) continue;
+    if (VALID_ADMIN_ROLES.indexOf(role) === -1) continue;
+    seen[email] = true;
+    voters.push({ email: email, role: role });
+  }
+  return voters;
+}
 
+function getTopicApprovalMap_(ss, speakersList) {
+  var eligibleVoters = getEligibleTopicVoters_(ss);
+  var eligibleMap = {};
+  for (var e = 0; e < eligibleVoters.length; e++) {
+    eligibleMap[eligibleVoters[e].email] = eligibleVoters[e].role;
+  }
+
+  var votes = getSheetObjects_(ss, SHEET_NAMES.TOPIC_VOTES);
+  var votesBySpeaker = {};
   for (var i = 0; i < votes.length; i++) {
     var v = votes[i];
     var spId = String(v.speaker_id || '').trim();
-    if (!spId) continue;
-    if (!voteStats[spId]) {
-      voteStats[spId] = { approve: 0, reject: 0, total: 0, myVote: '', myComment: '', voters: [] };
-    }
-    var val = String(v.vote || '').toUpperCase();
     var vEmail = String(v.voter_email || '').trim().toLowerCase();
-    if (val === 'APPROVE') voteStats[spId].approve++;
-    else if (val === 'REJECT') voteStats[spId].reject++;
-    voteStats[spId].total++;
-    voteStats[spId].voters.push({
+    if (!spId || !vEmail) continue;
+    if (!votesBySpeaker[spId]) votesBySpeaker[spId] = {};
+    votesBySpeaker[spId][vEmail] = {
       email: vEmail,
-      role: String(v.voter_role || ''),
-      vote: val,
+      role: String(v.voter_role || eligibleMap[vEmail] || ''),
+      vote: String(v.vote || '').toUpperCase(),
       comment: String(v.comment || ''),
       updated_at: String(v.updated_at || ''),
-    });
-    if (voterEmail && vEmail === voterEmail) {
-      voteStats[spId].myVote = val;
-      voteStats[spId].myComment = String(v.comment || '');
-    }
+    };
   }
 
+  var approvalMap = {};
+  var eligibleCount = eligibleVoters.length;
+
+  for (var j = 0; j < speakersList.length; j++) {
+    var sp = speakersList[j];
+    var spId2 = sp.speaker_id;
+    var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
+    var spVotes = votesBySpeaker[spId2] || {};
+
+    var approve = 0;
+    var reject = 0;
+    var votedEligibleCount = 0;
+    var roster = [];
+
+    for (var k = 0; k < eligibleVoters.length; k++) {
+      var evoter = eligibleVoters[k];
+      var cast = spVotes[evoter.email];
+      if (cast && (cast.vote === 'APPROVE' || cast.vote === 'REJECT')) {
+        votedEligibleCount++;
+        if (cast.vote === 'APPROVE') approve++;
+        else if (cast.vote === 'REJECT') reject++;
+        roster.push({
+          email: evoter.email,
+          role: evoter.role,
+          vote: cast.vote,
+          comment: cast.comment,
+          updated_at: cast.updated_at,
+        });
+      } else {
+        roster.push({
+          email: evoter.email,
+          role: evoter.role,
+          vote: '',
+          comment: '',
+          updated_at: '',
+        });
+      }
+    }
+
+    var allVoted = eligibleCount > 0 && votedEligibleCount >= eligibleCount;
+    var isApproved = topicType === 'KHAS' ? true : allVoted && approve > reject;
+    var approvalStatus =
+      topicType === 'KHAS'
+        ? 'KHAS'
+        : allVoted
+        ? approve > reject
+          ? 'APPROVED'
+          : 'REJECTED'
+        : 'PENDING';
+
+    approvalMap[spId2] = {
+      eligible_count: eligibleCount,
+      voted_count: votedEligibleCount,
+      approve: approve,
+      reject: reject,
+      all_voted: allVoted,
+      is_approved: isApproved,
+      approval_status: approvalStatus,
+      voter_roster: roster,
+      spVotes: spVotes,
+    };
+  }
+
+  return approvalMap;
+}
+
+function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
+  var approvalMap = getTopicApprovalMap_(ss, speakersList);
+  var cleanVoterEmail = String(voterEmail || '').trim().toLowerCase();
   var result = [];
+
   for (var j = 0; j < speakersList.length; j++) {
     var sp = speakersList[j];
     if (sp.speaker_type !== 'SPEAKER' && !sp.presentation_title) {
       continue;
     }
-    var st = voteStats[sp.speaker_id] || {
+    var meta = approvalMap[sp.speaker_id] || {
+      eligible_count: 0,
+      voted_count: 0,
       approve: 0,
       reject: 0,
-      total: 0,
-      myVote: '',
-      myComment: '',
-      voters: [],
+      all_voted: false,
+      is_approved: sp.topic_type === 'KHAS',
+      approval_status: sp.topic_type === 'KHAS' ? 'KHAS' : 'PENDING',
+      voter_roster: [],
+      spVotes: {},
     };
+    var myCast = cleanVoterEmail ? meta.spVotes[cleanVoterEmail] : null;
+    var votersList = [];
+    for (var key in meta.spVotes) {
+      if (meta.spVotes.hasOwnProperty(key)) {
+        votersList.push(meta.spVotes[key]);
+      }
+    }
+
     result.push({
       speaker_id: sp.speaker_id,
       name: sp.name,
@@ -2648,7 +2836,20 @@ function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
       presentation_slide_url: sp.presentation_slide_url,
       presentation_video_url: sp.presentation_video_url,
       poster_url: sp.poster_url,
-      votes: st,
+      eligible_count: meta.eligible_count,
+      voted_count: meta.voted_count,
+      all_voted: meta.all_voted,
+      is_approved: meta.is_approved,
+      approval_status: meta.approval_status,
+      voter_roster: meta.voter_roster,
+      votes: {
+        approve: meta.approve,
+        reject: meta.reject,
+        total: votersList.length,
+        myVote: myCast ? myCast.vote : '',
+        myComment: myCast ? myCast.comment : '',
+        voters: votersList,
+      },
     });
   }
 
@@ -2714,6 +2915,8 @@ function handleAdminVoteTopic_(ss, body) {
     sheet.appendRow(rowValues);
   }
 
+  invalidateAllPublicEventCaches_(ss);
+
   return {
     ok: true,
     topics: buildTopicsWithVotes_(ss, speakersData.list, admin.email),
@@ -2722,8 +2925,8 @@ function handleAdminVoteTopic_(ss, body) {
 
 function handleAdminUpdateSpeakerTopicType_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  if (admin.role === 'COMMITTEE') {
-    return { ok: false, error: 'Akses ditolak: COMMITTEE tidak boleh menukar jenis topik.' };
+  if (isPanelOnlyRole_(admin.role)) {
+    return { ok: false, error: 'Akses ditolak: PANEL/COMMITTEE tidak boleh menukar jenis topik.' };
   }
   var speakerId = String(body.speakerId || '').trim();
   var topicType = String(body.topicType || '').trim().toUpperCase();
@@ -2749,6 +2952,7 @@ function handleAdminUpdateSpeakerTopicType_(ss, body) {
     return { ok: false, error: 'Speaker / Topik tidak dijumpai.' };
   }
 
+  invalidateAllPublicEventCaches_(ss);
   var speakersData = getSpeakersMap_(ss);
   return {
     ok: true,
@@ -2783,7 +2987,7 @@ function getSpecialQRsForEvents_(ss, visibleEventIds) {
 
 function handleAdminCreateSpecialQr_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  if (admin.role === 'COMMITTEE') {
+  if (isPanelOnlyRole_(admin.role)) {
     return { ok: false, error: 'Akses ditolak.' };
   }
   var eventId = String(body.eventId || '').trim();
@@ -2838,7 +3042,7 @@ function handleAdminCreateSpecialQr_(ss, body) {
 
 function handleAdminToggleSpecialQr_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  if (admin.role === 'COMMITTEE') {
+  if (isPanelOnlyRole_(admin.role)) {
     return { ok: false, error: 'Akses ditolak.' };
   }
   var qrId = String(body.qrId || '').trim();

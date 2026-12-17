@@ -68,6 +68,64 @@ export function formatEventSchedule(event) {
   return `${startDate}${timePart}`;
 }
 
+function parseEventDateTimeMs(dateStr, timeStr, fallbackTime) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) {
+    return NaN;
+  }
+  const cleanDate = String(dateStr).trim();
+  let hh = fallbackTime.slice(0, 2);
+  let mm = fallbackTime.slice(3, 5);
+  let ss = fallbackTime.slice(6, 8);
+  const match = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (match) {
+    hh = String(match[1]).padStart(2, '0');
+    mm = String(match[2]).padStart(2, '0');
+  }
+  return new Date(`${cleanDate}T${hh}:${mm}:${ss}`).getTime();
+}
+
+/**
+ * Sort events so upcoming/ongoing events with the nearest date & time appear first,
+ * followed by past events (most recent first), and undated events last.
+ */
+export function sortEventsByNearestDate(events, nowMs = Date.now()) {
+  if (!Array.isArray(events)) return [];
+  return [...events].sort((a, b) => {
+    const aStart = parseEventDateTimeMs(a?.event_date, a?.event_time, '00:00:00');
+    const bStart = parseEventDateTimeMs(b?.event_date, b?.event_time, '00:00:00');
+    const aHasDate = Number.isFinite(aStart);
+    const bHasDate = Number.isFinite(bStart);
+
+    if (!aHasDate && !bHasDate) return 0;
+    if (!aHasDate) return 1;
+    if (!bHasDate) return -1;
+
+    const aEndRaw = parseEventDateTimeMs(
+      a?.event_end_date || a?.event_date,
+      a?.event_end_time,
+      '23:59:59'
+    );
+    const bEndRaw = parseEventDateTimeMs(
+      b?.event_end_date || b?.event_date,
+      b?.event_end_time,
+      '23:59:59'
+    );
+    const aEnd = Number.isFinite(aEndRaw) ? aEndRaw : aStart;
+    const bEnd = Number.isFinite(bEndRaw) ? bEndRaw : bStart;
+
+    const aUpcoming = aEnd >= nowMs;
+    const bUpcoming = bEnd >= nowMs;
+
+    if (aUpcoming !== bUpcoming) {
+      return aUpcoming ? -1 : 1;
+    }
+    if (aUpcoming) {
+      return aStart - bStart;
+    }
+    return bStart - aStart;
+  });
+}
+
 /**
  * Generates an "Add to Google Calendar" URL from event metadata.
  */

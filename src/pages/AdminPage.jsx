@@ -100,7 +100,7 @@ export default function AdminPage() {
   const [loadingRsvps, setLoadingRsvps] = useState(false);
 
   const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
-  const isCommittee = adminUser?.role === 'COMMITTEE';
+  const isCommittee = adminUser?.role === 'PANEL' || adminUser?.role === 'COMMITTEE';
 
   const loadDashboard = useCallback(async (token) => {
     if (!token) return;
@@ -131,7 +131,7 @@ export default function AdminPage() {
       setSpreadsheetUrl(res.spreadsheetUrl || '');
       setWasaplaConfigured(Boolean(res.wasaplaConfigured));
       setBackendOutdated(!hasNewBackend);
-      if (role === 'COMMITTEE') {
+      if (role === 'PANEL' || role === 'COMMITTEE') {
         setActiveTab('topics');
       } else if (role !== 'SUPER_ADMIN') {
         setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
@@ -967,7 +967,7 @@ export default function AdminPage() {
                 />
               )}
 
-              {/* TAB 5: TOPIC VOTING (COMMITTEE + ADMIN + SUPER_ADMIN) */}
+              {/* TAB 5: TOPIC VOTING (PANEL + COMMITTEE + ADMIN + SUPER_ADMIN) */}
               {activeTab === 'topics' && (
                 <TopicVotingPanel
                   idToken={idToken}
