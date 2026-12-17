@@ -41,6 +41,7 @@ export default function ApiGuidePanel({ idToken }) {
 4. Medan Data Dipulangkan (Selamat untuk Paparan Awam):
    - updated_at
    - summary: { total, confirmed, maybe, not_going }
+   - events: [{ id, status, nama_event, nama_lokasi, pin_lokasi, tarikh, masa, kehadiran, ringkasan }]
    - attendees: [{ event_id, attendee_name, organization, rsvp_status, updated_at }]
    (Nota: Emel, no. telefon, IC & nota peribadi TIDAK didedahkan.)`;
 
@@ -283,18 +284,25 @@ export default function ApiGuidePanel({ idToken }) {
   "ok": true,
   "updated_at": "2026-12-17T04:30:00.000Z",
   "summary": { "total": 53, "confirmed": 40, "maybe": 8, "not_going": 5 },
-  "rate_limit": {
-    "limit_per_day": 24,
-    "min_interval_seconds": 3600,
-    "remaining_today": 23,
-    "next_allowed_at": "2026-12-17T05:30:00.000Z"
-  },
+  "events": [
+    {
+      "id": "seminar-ai-2026",
+      "status": "active",
+      "nama_event": "Seminar AI Malaysia 2026",
+      "nama_lokasi": "Kompleks Yayasan Pahang, Kuantan",
+      "pin_lokasi": "https://maps.google.com/?q=Kompleks+Yayasan+Pahang,Kuantan",
+      "tarikh": "2026-12-20",
+      "masa": "09:00 - 17:00",
+      "kehadiran": "40 Hadir / 100 maks",
+      "ringkasan": "Seminar pembangunan AI dan aplikasi web moden."
+    }
+  ],
   "attendees": [
     {
       "event_id": "seminar-ai-2026",
       "attendee_name": "Nur Afiqah",
       "organization": "TechCorp Sdn Bhd",
-      "rsvp_status": "GOING",
+      "rsvp_status": "confirmed",
       "updated_at": "2026-12-16T09:15:00.000Z"
     }
   ]

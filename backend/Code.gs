@@ -673,7 +673,7 @@ function handlePublicRsvpExport_(ss, params) {
 
   var eventFilter = String(params.eventId || '').trim();
   var cache = CacheService.getScriptCache();
-  var exportCacheKey = 'public_rsvp_export_v1_' + (eventFilter || 'all').slice(0, 80);
+  var exportCacheKey = 'public_rsvp_export_v2_' + (eventFilter || 'all').slice(0, 80);
   var cachedPayload = cache.get(exportCacheKey);
   var payloadData = null;
 
@@ -689,17 +689,16 @@ function handlePublicRsvpExport_(ss, params) {
     var TARGET_SHEET_ID = '1zUtdqkKne6FON_G8LiKFlNcvHtfQJfAHMFu5YhdaX3g';
     var TARGET_GID = 1110932637;
 
-    var targetSheet = getSheetByGid_(ss, TARGET_GID);
     var targetSs = ss;
-    if (!targetSheet && ss.getId() !== TARGET_SHEET_ID) {
+    var rsvpSheet = targetSs.getSheetByName(SHEET_NAMES.RSVPS);
+    if (!rsvpSheet && ss.getId() !== TARGET_SHEET_ID) {
       try {
         targetSs = SpreadsheetApp.openById(TARGET_SHEET_ID);
-        targetSheet = getSheetByGid_(targetSs, TARGET_GID);
+        rsvpSheet = targetSs.getSheetByName(SHEET_NAMES.RSVPS);
       } catch (e) {}
     }
-    if (!targetSheet) {
-      targetSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
-      targetSs = ss;
+    if (!rsvpSheet) {
+      rsvpSheet = getSheetByGid_(targetSs, TARGET_GID) || getSheetByGid_(ss, TARGET_GID);
     }
 
     var orgByEmail = {};
@@ -714,13 +713,22 @@ function handlePublicRsvpExport_(ss, params) {
       }
     } catch (e) {}
 
+    var eventRows = [];
+    try {
+      eventRows = getSheetObjects_(targetSs, SHEET_NAMES.EVENTS);
+    } catch (e) {}
+
+    var allowedEventIds = {};
+    var hasEventsTable = eventRows.length > 0;
+    var countsByEvent = {};
+
     var attendees = [];
     var confirmed = 0;
     var maybe = 0;
     var notGoing = 0;
 
-    if (targetSheet && targetSheet.getLastRow() >= 2) {
-      var values = targetSheet.getDataRange().getValues();
+    if (rsvpSheet && rsvpSheet.getLastRow() >= 2) {
+      var values = rsvpSheet.getDataRange().getValues();
       var headers = values[0].map(function (h) {
         return String(h || '').trim();
       });
@@ -739,18 +747,100 @@ function handlePublicRsvpExport_(ss, params) {
 
         if (!rawName && !rawStatus) continue;
 
-        if (rawStatus === 'GOING') confirmed++;
-        else if (rawStatus === 'MAYBE') maybe++;
-        else if (rawStatus === 'NOT_GOING') notGoing++;
+        if (evId) {
+          if (!countsByEvent[evId]) {
+            countsByEvent[evId] = { going: 0, maybe: 0, notGoing: 0, total: 0 };
+          }
+          countsByEvent[evId].total++;
+          if (rawStatus === 'GOING') countsByEvent[evId].going++;
+          else if (rawStatus === 'MAYBE') countsByEvent[evId].maybe++;
+          else if (rawStatus === 'NOT_GOING') countsByEvent[evId].notGoing++;
+        }
+
+        var mappedStatus =
+          rawStatus === 'GOING'
+            ? 'confirmed'
+            : rawStatus === 'MAYBE'
+            ? 'maybe'
+            : rawStatus === 'NOT_GOING'
+            ? 'not_going'
+            : rawStatus.toLowerCase();
+
+        if (mappedStatus === 'confirmed') confirmed++;
+        else if (mappedStatus === 'maybe') maybe++;
+        else if (mappedStatus === 'not_going') notGoing++;
 
         // Strict public whitelist: NO email, NO phone, NO notes, NO IC
         attendees.push({
           event_id: evId,
           attendee_name: rawName,
           organization: rawOrg || orgByEmail[rawEmail] || '',
-          rsvp_status: rawStatus,
+          rsvp_status: mappedStatus,
           updated_at: rawUpdated,
         });
+      }
+    }
+
+    var publicEventsRaw = [];
+    for (var ei = 0; ei < eventRows.length; ei++) {
+      var ev = eventRows[ei];
+      var evId2 = String(ev.event_id || '').trim();
+      if (!evId2) continue;
+      if (eventFilter && evId2 !== eventFilter) continue;
+      var evStatus = String(ev.status || 'ACTIVE').trim().toUpperCase();
+      if (evStatus === 'DRAFT') continue;
+
+      allowedEventIds[evId2] = true;
+      var startD = formatSheetDate_(ev.event_date);
+      var endD = formatSheetDate_(ev.event_end_date);
+      var startT = formatSheetTime_(ev.event_time);
+      var endT = formatSheetTime_(ev.event_end_time);
+      var evCounts = countsByEvent[evId2] || { going: 0, maybe: 0, notGoing: 0, total: 0 };
+      var maxCap = Number(ev.max_capacity || 0);
+
+      publicEventsRaw.push({
+        event_date: startD,
+        event_end_date: endD,
+        event_time: startT,
+        event_end_time: endT,
+        id: evId2,
+        status: evStatus.toLowerCase(),
+        nama_event: String(ev.event_name || ''),
+        nama_lokasi: String(ev.location || ''),
+        pin_lokasi: String(ev.maps_url || ''),
+        tarikh: endD && endD !== startD ? startD + ' → ' + endD : startD,
+        masa: startT && endT ? startT + ' - ' + endT : startT,
+        kehadiran: evCounts.going + ' Hadir' + (maxCap > 0 ? ' / ' + maxCap + ' maks' : ''),
+        ringkasan: String(ev.description || ''),
+      });
+    }
+
+    sortEventsByNearestDate_(publicEventsRaw);
+    var publicEvents = publicEventsRaw.map(function (item) {
+      return {
+        id: item.id,
+        status: item.status,
+        nama_event: item.nama_event,
+        nama_lokasi: item.nama_lokasi,
+        pin_lokasi: item.pin_lokasi,
+        tarikh: item.tarikh,
+        masa: item.masa,
+        kehadiran: item.kehadiran,
+        ringkasan: item.ringkasan,
+      };
+    });
+
+    if (hasEventsTable) {
+      attendees = attendees.filter(function (a) {
+        return !a.event_id || Boolean(allowedEventIds[a.event_id]);
+      });
+      confirmed = 0;
+      maybe = 0;
+      notGoing = 0;
+      for (var ai = 0; ai < attendees.length; ai++) {
+        if (attendees[ai].rsvp_status === 'confirmed') confirmed++;
+        else if (attendees[ai].rsvp_status === 'maybe') maybe++;
+        else if (attendees[ai].rsvp_status === 'not_going') notGoing++;
       }
     }
 
@@ -762,6 +852,7 @@ function handlePublicRsvpExport_(ss, params) {
         maybe: maybe,
         not_going: notGoing,
       },
+      events: publicEvents,
       attendees: attendees,
     };
 
@@ -780,7 +871,8 @@ function handlePublicRsvpExport_(ss, params) {
       remaining_today: rateInfo.remainingToday,
       next_allowed_at: rateInfo.nextAllowedAt,
     },
-    attendees: payloadData.attendees,
+    events: payloadData.events || [],
+    attendees: payloadData.attendees || [],
   };
 }
 
