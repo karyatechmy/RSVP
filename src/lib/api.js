@@ -162,6 +162,10 @@ export function adminAdjustUserPoints(idToken, email, points, reason) {
   return postAction('adminAdjustUserPoints', { idToken, email, points, reason });
 }
 
+export function adminSyncRsvpUsers(idToken) {
+  return postAction('adminSyncRsvpUsers', { idToken });
+}
+
 export function userCheckinEvent(idToken, eventId) {
   return postAction('userCheckinEvent', { idToken, eventId });
 }

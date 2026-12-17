@@ -44,6 +44,7 @@ export default function QrClaimPage({ mode }) {
 
   const handleGoogleSuccess = useCallback((credential) => {
     sessionStorage.setItem(USER_SESSION_KEY, credential);
+    window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken(credential);
   }, []);
 

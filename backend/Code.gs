@@ -156,8 +156,18 @@ function isPanelOnlyRole_(role) {
 function setupDatabase() {
   var ss = getSpreadsheet_();
   ensureDatabaseReady_(ss, true);
+  var syncRes = syncRsvpsToUsers_(ss, null);
   invalidatePublicCache_();
-  Logger.log('Database initialized/migrated for spreadsheet: ' + ss.getName() + ' (' + ss.getId() + ')');
+  Logger.log(
+    'Database initialized/migrated for spreadsheet: ' +
+      ss.getName() +
+      ' (' +
+      ss.getId() +
+      '). Synced users: ' +
+      syncRes.createdUsers +
+      ', awarded RSVP points: ' +
+      syncRes.awardedPoints
+  );
 }
 
 /**
@@ -353,6 +363,11 @@ function doPost(e) {
       case 'adminAdjustUserPoints':
         return jsonResponse_(withLock_(function () {
           return handleAdminAdjustUserPoints_(ss, body);
+        }));
+
+      case 'adminSyncRsvpUsers':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminSyncRsvpUsers_(ss, body);
         }));
 
       default:
@@ -3353,6 +3368,7 @@ function getUserPointsSummary_(ss, email) {
 
 function handleUserGetPoints_(ss, body) {
   var tokenUser = verifyGoogleIdToken_(body.idToken);
+  syncRsvpsToUsers_(ss, tokenUser.email);
   var userProfile = upsertUserProfile_(ss, tokenUser.email, {
     name_if_empty: tokenUser.name,
     picture_if_empty: tokenUser.picture,
@@ -3363,6 +3379,174 @@ function handleUserGetPoints_(ss, body) {
     user: userProfile,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
+  };
+}
+
+function syncRsvpsToUsers_(ss, onlyEmail) {
+  var targetEmail = onlyEmail ? String(onlyEmail).trim().toLowerCase() : '';
+  var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var eventNames = {};
+  for (var e = 0; e < events.length; e++) {
+    var eid = String(events[e].event_id || '').trim();
+    if (eid) eventNames[eid] = String(events[e].event_name || eid);
+  }
+
+  var usersSheet = ss.getSheetByName(SHEET_NAMES.USERS);
+  var usersData = usersSheet.getDataRange().getValues();
+  var usersHeaders = usersData[0];
+  var usersCol = indexMap_(usersHeaders);
+
+  var existingUsers = {};
+  for (var u = 1; u < usersData.length; u++) {
+    var ue = String(usersData[u][usersCol.email] || '').trim().toLowerCase();
+    if (ue) existingUsers[ue] = u + 1;
+  }
+
+  var ptsSheet = ss.getSheetByName(SHEET_NAMES.USER_POINTS);
+  var ptsData = ptsSheet.getDataRange().getValues();
+  var ptsHeaders = ptsData[0];
+  var ptsCol = indexMap_(ptsHeaders);
+
+  var existingPointKeys = {};
+  var pointsTotalByEmail = {};
+  for (var p = 1; p < ptsData.length; p++) {
+    var pe = String(ptsData[p][ptsCol.user_email] || '').trim().toLowerCase();
+    if (!pe) continue;
+    pointsTotalByEmail[pe] = (pointsTotalByEmail[pe] || 0) + Number(ptsData[p][ptsCol.points] || 0);
+    var srcType = String(ptsData[p][ptsCol.source_type] || '').trim().toUpperCase();
+    var srcId = String(ptsData[p][ptsCol.source_id] || '').trim();
+    if (srcType && srcId) {
+      existingPointKeys[pe + '|' + srcType + '|' + srcId] = true;
+    }
+  }
+
+  var rsvpUsersMap = {};
+  var newPointRows = [];
+  var nowIso = new Date().toISOString();
+
+  for (var r = 0; r < rsvps.length; r++) {
+    var rv = rsvps[r];
+    var email = String(rv.attendee_email || '').trim().toLowerCase();
+    if (!email) continue;
+    if (targetEmail && email !== targetEmail) continue;
+
+    var evId = String(rv.event_id || '').trim();
+    var status = String(rv.rsvp_status || 'GOING').trim().toUpperCase();
+    var name = String(rv.attendee_name || '').trim();
+    var phone = String(rv.attendee_phone || '').trim();
+    var picture = String(rv.attendee_picture || '').trim();
+    var updatedAt = String(rv.updated_at || nowIso);
+
+    if (!rsvpUsersMap[email]) {
+      rsvpUsersMap[email] = {
+        email: email,
+        name: name,
+        phone: phone,
+        picture: picture,
+        created_at: updatedAt,
+      };
+    } else {
+      if (!rsvpUsersMap[email].name && name) rsvpUsersMap[email].name = name;
+      if (!rsvpUsersMap[email].phone && phone) rsvpUsersMap[email].phone = phone;
+      if (!rsvpUsersMap[email].picture && picture) rsvpUsersMap[email].picture = picture;
+    }
+
+    if (evId) {
+      var ptKey = email + '|RSVP|' + evId;
+      if (!existingPointKeys[ptKey]) {
+        existingPointKeys[ptKey] = true;
+        pointsTotalByEmail[email] = (pointsTotalByEmail[email] || 0) + 1;
+        var ptObj = {
+          tx_id: 'pt-' + Utilities.getUuid().slice(0, 10),
+          user_email: email,
+          event_id: evId,
+          source_type: 'RSVP',
+          source_id: evId,
+          points: 1,
+          description: 'RSVP (' + status + ') — ' + (eventNames[evId] || evId),
+          created_at: updatedAt,
+        };
+        newPointRows.push(
+          ptsHeaders.map(function (h) {
+            return ptObj[h] !== undefined ? ptObj[h] : '';
+          })
+        );
+      }
+    }
+  }
+
+  if (newPointRows.length > 0) {
+    ptsSheet
+      .getRange(ptsSheet.getLastRow() + 1, 1, newPointRows.length, ptsHeaders.length)
+      .setValues(newPointRows);
+  }
+
+  var newUserRows = [];
+  for (var mail in rsvpUsersMap) {
+    if (!rsvpUsersMap.hasOwnProperty(mail)) continue;
+    var info = rsvpUsersMap[mail];
+    var totalPts = pointsTotalByEmail[mail] || 0;
+    if (existingUsers[mail]) {
+      var rowNum = existingUsers[mail];
+      if (usersCol.total_points !== undefined) {
+        usersSheet.getRange(rowNum, usersCol.total_points + 1).setValue(totalPts);
+      }
+    } else {
+      var uObj = {
+        user_id: 'usr-' + Utilities.getUuid().slice(0, 8),
+        email: mail,
+        name: info.name,
+        phone: info.phone,
+        organization: '',
+        job_title: '',
+        picture: info.picture,
+        bio: '',
+        total_points: totalPts,
+        created_at: info.created_at || nowIso,
+        updated_at: nowIso,
+      };
+      newUserRows.push(
+        usersHeaders.map(function (h) {
+          return uObj[h] !== undefined ? uObj[h] : '';
+        })
+      );
+    }
+  }
+
+  if (newUserRows.length > 0) {
+    usersSheet
+      .getRange(usersSheet.getLastRow() + 1, 1, newUserRows.length, usersHeaders.length)
+      .setValues(newUserRows);
+  }
+
+  return {
+    createdUsers: newUserRows.length,
+    awardedPoints: newPointRows.length,
+  };
+}
+
+function handleAdminSyncRsvpUsers_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var res = syncRsvpsToUsers_(ss, null);
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var visibleEventMap = {};
+  for (var i = 0; i < allEvents.length; i++) {
+    var evId = String(allEvents[i].event_id || '').trim();
+    if (evId) {
+      visibleEventMap[evId] = {
+        event_id: evId,
+        event_name: String(allEvents[i].event_name || ''),
+        event_date: formatSheetDate_(allEvents[i].event_date),
+      };
+    }
+  }
+  return {
+    ok: true,
+    createdUsers: res.createdUsers,
+    awardedPoints: res.awardedPoints,
+    users: buildUserParticipations_(ss, allRsvps, visibleEventMap),
   };
 }
 

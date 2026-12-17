@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { adminAdjustUserPoints, adminUpdateUserProfile } from '../lib/api';
+import { adminAdjustUserPoints, adminSyncRsvpUsers, adminUpdateUserProfile } from '../lib/api';
 import PaginationBar from './PaginationBar';
 
 const USERS_PAGE_SIZE = 10;
@@ -21,7 +21,28 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
   const [adjPoints, setAdjPoints] = useState('5');
   const [adjReason, setAdjReason] = useState('');
   const [savingPoints, setSavingPoints] = useState(false);
+  const [syncingUsers, setSyncingUsers] = useState(false);
+  const [syncMsg, setSyncMsg] = useState({ type: '', text: '' });
   const [modalMsg, setModalMsg] = useState({ type: '', text: '' });
+
+  async function handleSyncRsvpUsers() {
+    setSyncingUsers(true);
+    setSyncMsg({ type: '', text: '' });
+    try {
+      const res = await adminSyncRsvpUsers(idToken);
+      if (onUsersUpdated && res.users) {
+        onUsersUpdated(res.users);
+      }
+      setSyncMsg({
+        type: 'success',
+        text: `Segerak selesai: ${res.createdUsers || 0} peserta ditambah ke sheet USERS dan ${res.awardedPoints || 0} rekod mata (+1 RSVP) dikemaskini.`,
+      });
+    } catch (err) {
+      setSyncMsg({ type: 'danger', text: err.message || 'Gagal menyegerakkan peserta RSVP.' });
+    } finally {
+      setSyncingUsers(false);
+    }
+  }
 
   function openEditUserModal(u) {
     setEditingUser(u);
@@ -169,6 +190,20 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
             Direktori Peserta &amp; Bilangan Acara Disertai ({filteredUsers.length})
           </h3>
           <div className="d-flex flex-wrap align-items-center gap-2 ms-auto">
+            <button
+              type="button"
+              disabled={syncingUsers}
+              onClick={handleSyncRsvpUsers}
+              className="btn btn-outline-success btn-sm"
+              title="Salin semua peserta RSVP ke dalam sheet USERS dan kira mata +1 RSVP"
+            >
+              {syncingUsers ? (
+                <span className="spinner-border spinner-border-sm me-1"></span>
+              ) : (
+                <i className="bi bi-arrow-repeat me-1"></i>
+              )}
+              Segerak ke Table Users
+            </button>
             <input
               type="search"
               className="form-control form-control-sm"
@@ -204,6 +239,11 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         </div>
 
         <div className="card-body p-0">
+          {syncMsg.text && (
+            <div className={`alert alert-${syncMsg.type} py-2 px-3 m-3 mb-0 small`}>
+              {syncMsg.text}
+            </div>
+          )}
           {filteredUsers.length === 0 ? (
             <div className="text-center py-5 text-body-secondary small">
               Tiada peserta ditemui bagi carian/penapis ini.
