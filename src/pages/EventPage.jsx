@@ -11,7 +11,7 @@ import { USER_SESSION_KEY } from '../lib/config';
 const RSVP_OPTIONS = [
   { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
   { value: 'MAYBE', label: 'Mungkin (Maybe)', icon: 'bi-question-circle-fill', btnClass: 'btn-outline-warning', activeClass: 'btn-warning' },
-  { value: 'NOT_GOING', label: 'Tidak Hadir', icon: 'bi-x-circle-fill', btnClass: 'btn-outline-secondary', activeClass: 'btn-secondary' },
+  { value: 'NOT_GOING', label: "Tidak Hadir (Can't Go)", icon: 'bi-x-circle-fill', btnClass: 'btn-outline-secondary', activeClass: 'btn-secondary' },
 ];
 
 export default function EventPage() {
