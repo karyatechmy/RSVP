@@ -673,7 +673,7 @@ function handlePublicRsvpExport_(ss, params) {
 
   var eventFilter = String(params.eventId || '').trim();
   var cache = CacheService.getScriptCache();
-  var exportCacheKey = 'public_rsvp_export_v2_' + (eventFilter || 'all').slice(0, 80);
+  var exportCacheKey = 'public_rsvp_export_v3_' + (eventFilter || 'all').slice(0, 80);
   var cachedPayload = cache.get(exportCacheKey);
   var payloadData = null;
 
@@ -782,6 +782,13 @@ function handlePublicRsvpExport_(ss, params) {
     }
 
     var publicEventsRaw = [];
+    var speakersData = getSpeakersMap_(targetSs);
+    var topicApprovalMap = getTopicApprovalMap_(targetSs, speakersData.list);
+    var portalBase =
+      PropertiesService.getScriptProperties().getProperty('PUBLIC_PORTAL_URL') ||
+      'https://karyatechmy.github.io/RSVP/';
+    if (portalBase.slice(-1) !== '/') portalBase += '/';
+
     for (var ei = 0; ei < eventRows.length; ei++) {
       var ev = eventRows[ei];
       var evId2 = String(ev.event_id || '').trim();
@@ -797,6 +804,11 @@ function handlePublicRsvpExport_(ss, params) {
       var endT = formatSheetTime_(ev.event_end_time);
       var evCounts = countsByEvent[evId2] || { going: 0, maybe: 0, notGoing: 0, total: 0 };
       var maxCap = Number(ev.max_capacity || 0);
+      var approvedSpeakers = resolvePublicEventSpeakers_(
+        ev.speakers,
+        speakersData.map,
+        topicApprovalMap
+      ).map(sanitizePublicSpeaker_);
 
       publicEventsRaw.push({
         event_date: startD,
@@ -812,6 +824,9 @@ function handlePublicRsvpExport_(ss, params) {
         masa: startT && endT ? startT + ' - ' + endT : startT,
         kehadiran: evCounts.going + ' Hadir' + (maxCap > 0 ? ' / ' + maxCap + ' maks' : ''),
         ringkasan: String(ev.description || ''),
+        banner: String(ev.image_url || ''),
+        link_rsvp: portalBase + '#/event/' + encodeURIComponent(evId2),
+        speakers: approvedSpeakers,
       });
     }
 
@@ -827,6 +842,9 @@ function handlePublicRsvpExport_(ss, params) {
         masa: item.masa,
         kehadiran: item.kehadiran,
         ringkasan: item.ringkasan,
+        banner: item.banner,
+        link_rsvp: item.link_rsvp,
+        speakers: item.speakers,
       };
     });
 

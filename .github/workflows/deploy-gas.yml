@@ -1,0 +1,52 @@
+name: Deploy Apps Script (clasp)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+  workflow_dispatch:
+
+jobs:
+  deploy-gas:
+    if: ${{ vars.ENABLE_CLASP_AUTO == 'true' || secrets.CLASPRC_JSON != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install @google/clasp
+        run: npm install -g @google/clasp
+
+      - name: Configure clasp credentials & scriptId
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$APPS_SCRIPT_ID" ]; then
+            echo "Missing CLASPRC_JSON or APPS_SCRIPT_ID secret. Skipping clasp deploy."
+            exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          node -e '
+            const fs = require("fs");
+            const cfg = { scriptId: process.env.APPS_SCRIPT_ID, rootDir: "backend" };
+            fs.writeFileSync(".clasp.json", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Push & Deploy Apps Script
+        env:
+          APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: |
+          clasp push --force
+          if [ -n "$APPS_SCRIPT_DEPLOYMENT_ID" ]; then
+            clasp deploy -i "$APPS_SCRIPT_DEPLOYMENT_ID" -d "Auto deploy from GitHub Actions (${GITHUB_SHA::7})"
+          else
+            clasp deploy -d "Auto deploy from GitHub Actions (${GITHUB_SHA::7})"
+          fi

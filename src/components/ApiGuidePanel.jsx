@@ -41,7 +41,7 @@ export default function ApiGuidePanel({ idToken }) {
 4. Medan Data Dipulangkan (Selamat untuk Paparan Awam):
    - updated_at
    - summary: { total, confirmed, maybe, not_going }
-   - events: [{ id, status, nama_event, nama_lokasi, pin_lokasi, tarikh, masa, kehadiran, ringkasan }]
+   - events: [{ id, status, nama_event, nama_lokasi, pin_lokasi, tarikh, masa, kehadiran, ringkasan, banner, link_rsvp, speakers }]
    - attendees: [{ event_id, attendee_name, organization, rsvp_status, updated_at }]
    (Nota: Emel, no. telefon, IC & nota peribadi TIDAK didedahkan.)`;
 
@@ -294,7 +294,17 @@ export default function ApiGuidePanel({ idToken }) {
       "tarikh": "2026-12-20",
       "masa": "09:00 - 17:00",
       "kehadiran": "40 Hadir / 100 maks",
-      "ringkasan": "Seminar pembangunan AI dan aplikasi web moden."
+      "ringkasan": "Seminar pembangunan AI dan aplikasi web moden.",
+      "banner": "https://example.com/banner.jpg",
+      "link_rsvp": "https://karyatechmy.github.io/RSVP/#/event/seminar-ai-2026",
+      "speakers": [
+        {
+          "speaker_id": "aiman-hakim-1234",
+          "name": "Aiman Hakim",
+          "title": "Panel - Business Strategist",
+          "image_url": "https://example.com/aiman.jpg"
+        }
+      ]
     }
   ],
   "attendees": [
