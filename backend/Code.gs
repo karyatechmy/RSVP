@@ -156,8 +156,18 @@ function isPanelOnlyRole_(role) {
 function setupDatabase() {
   var ss = getSpreadsheet_();
   ensureDatabaseReady_(ss, true);
+  var syncRes = syncRsvpsToUsers_(ss, null);
   invalidatePublicCache_();
-  Logger.log('Database initialized/migrated for spreadsheet: ' + ss.getName() + ' (' + ss.getId() + ')');
+  Logger.log(
+    'Database initialized/migrated for spreadsheet: ' +
+      ss.getName() +
+      ' (' +
+      ss.getId() +
+      '). Synced users: ' +
+      syncRes.createdUsers +
+      ', awarded RSVP points: ' +
+      syncRes.awardedPoints
+  );
 }
 
 /**
@@ -203,6 +213,10 @@ function doGet(e) {
         return jsonResponse_({ ok: false, error: 'Missing required parameter: userId' }, cb);
       }
       return jsonResponse_(handleApiPublicProfile_(ss, userId), cb);
+    }
+
+    if (action === 'publicRsvp' || action === 'apiPublicRsvp') {
+      return jsonResponse_(handlePublicRsvpExport_(ss, params), cb);
     }
 
     if (action === 'getSpeakerInvite') {
@@ -353,6 +367,24 @@ function doPost(e) {
       case 'adminAdjustUserPoints':
         return jsonResponse_(withLock_(function () {
           return handleAdminAdjustUserPoints_(ss, body);
+        }));
+
+      case 'adminSyncRsvpUsers':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminSyncRsvpUsers_(ss, body);
+        }));
+
+      case 'adminGetExportApiKeys':
+        return jsonResponse_(handleAdminGetExportApiKeys_(ss, body));
+
+      case 'adminGenerateExportApiKey':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminGenerateExportApiKey_(ss, body);
+        }));
+
+      case 'adminRevokeExportApiKey':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminRevokeExportApiKey_(ss, body);
         }));
 
       default:
@@ -527,6 +559,303 @@ function handleApiPublicProfile_(ss, userId) {
     }
   }
   return { ok: false, error: 'Profile not found' };
+}
+
+function constantTimeEquals_(a, b) {
+  var strA = String(a || '');
+  var strB = String(b || '');
+  var len = Math.max(strA.length, strB.length);
+  var diff = strA.length ^ strB.length;
+  for (var i = 0; i < len; i++) {
+    var ca = i < strA.length ? strA.charCodeAt(i) : 0;
+    var cb = i < strB.length ? strB.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0 && strA.length > 0;
+}
+
+function sha256ShortHex_(input) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input || ''));
+  return digest
+    .map(function (b) {
+      return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+    })
+    .join('')
+    .slice(0, 16);
+}
+
+function getSheetByGid_(ss, gidNum) {
+  if (!ss) return null;
+  var sheets = ss.getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].getSheetId() === gidNum) {
+      return sheets[i];
+    }
+  }
+  return null;
+}
+
+function handlePublicRsvpExport_(ss, params) {
+  var rawKeys = PropertiesService.getScriptProperties().getProperty('RSVP_EXPORT_API_KEYS') || '';
+  var validKeys = rawKeys
+    .split(',')
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
+
+  var providedKey = String(params.api_key || params.apiKey || '').trim();
+  var keyValid = false;
+  for (var k = 0; k < validKeys.length; k++) {
+    if (constantTimeEquals_(providedKey, validKeys[k])) {
+      keyValid = true;
+    }
+  }
+
+  if (!keyValid) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Unauthorized: API key tiada atau tidak sah.',
+    };
+  }
+
+  // Enforce per-key rate limit: max 1 request per hour (3600s) and max 24 requests per day
+  var keyHash = sha256ShortHex_(providedKey);
+  var nowMs = Date.now();
+  var rateInfo = withLock_(function () {
+    var cache = CacheService.getScriptCache();
+    var lastKey = 'rsvp_exp_last_' + keyHash;
+    var dayStr = Utilities.formatDate(new Date(nowMs), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd');
+    var dayKey = 'rsvp_exp_day_' + dayStr + '_' + keyHash;
+
+    var lastMs = Number(cache.get(lastKey) || 0);
+    if (lastMs > 0 && nowMs - lastMs < 3600000) {
+      var retrySec = Math.ceil((3600000 - (nowMs - lastMs)) / 1000);
+      return {
+        allowed: false,
+        status: 429,
+        retryAfter: retrySec,
+        nextAllowedAt: new Date(lastMs + 3600000).toISOString(),
+        error: 'Had kadar dicapai: maksimum 1 request setiap 1 jam bagi setiap API key. Sila simpan JSON di storan anda.',
+      };
+    }
+
+    var dayCount = Number(cache.get(dayKey) || 0);
+    if (dayCount >= 24) {
+      return {
+        allowed: false,
+        status: 429,
+        retryAfter: 3600,
+        nextAllowedAt: '',
+        error: 'Had harian dicapai: maksimum 24 request sehari bagi setiap API key.',
+      };
+    }
+
+    cache.put(lastKey, String(nowMs), 3600);
+    cache.put(dayKey, String(dayCount + 1), 86400);
+    return {
+      allowed: true,
+      remainingToday: Math.max(0, 24 - (dayCount + 1)),
+      nextAllowedAt: new Date(nowMs + 3600000).toISOString(),
+    };
+  });
+
+  if (!rateInfo.allowed) {
+    return {
+      ok: false,
+      status: rateInfo.status,
+      error: rateInfo.error,
+      retry_after_seconds: rateInfo.retryAfter,
+      next_allowed_at: rateInfo.nextAllowedAt,
+    };
+  }
+
+  var eventFilter = String(params.eventId || '').trim();
+  var cache = CacheService.getScriptCache();
+  var exportCacheKey = 'public_rsvp_export_v1_' + (eventFilter || 'all').slice(0, 80);
+  var cachedPayload = cache.get(exportCacheKey);
+  var payloadData = null;
+
+  if (cachedPayload) {
+    try {
+      payloadData = JSON.parse(cachedPayload);
+    } catch (e) {
+      payloadData = null;
+    }
+  }
+
+  if (!payloadData) {
+    var TARGET_SHEET_ID = '1zUtdqkKne6FON_G8LiKFlNcvHtfQJfAHMFu5YhdaX3g';
+    var TARGET_GID = 1110932637;
+
+    var targetSheet = getSheetByGid_(ss, TARGET_GID);
+    var targetSs = ss;
+    if (!targetSheet && ss.getId() !== TARGET_SHEET_ID) {
+      try {
+        targetSs = SpreadsheetApp.openById(TARGET_SHEET_ID);
+        targetSheet = getSheetByGid_(targetSs, TARGET_GID);
+      } catch (e) {}
+    }
+    if (!targetSheet) {
+      targetSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
+      targetSs = ss;
+    }
+
+    var orgByEmail = {};
+    try {
+      var userRows = getSheetObjects_(targetSs, SHEET_NAMES.USERS);
+      for (var u = 0; u < userRows.length; u++) {
+        var uEmail = String(userRows[u].email || '').trim().toLowerCase();
+        var uOrg = String(userRows[u].organization || '').trim();
+        if (uEmail && uOrg) {
+          orgByEmail[uEmail] = uOrg;
+        }
+      }
+    } catch (e) {}
+
+    var attendees = [];
+    var confirmed = 0;
+    var maybe = 0;
+    var notGoing = 0;
+
+    if (targetSheet && targetSheet.getLastRow() >= 2) {
+      var values = targetSheet.getDataRange().getValues();
+      var headers = values[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      var colIdx = indexMap_(headers);
+
+      for (var r = 1; r < values.length; r++) {
+        var row = values[r];
+        var evId = colIdx.event_id !== undefined ? String(row[colIdx.event_id] || '').trim() : '';
+        if (eventFilter && evId !== eventFilter) continue;
+
+        var rawName = colIdx.attendee_name !== undefined ? String(row[colIdx.attendee_name] || '').trim() : '';
+        var rawEmail = colIdx.attendee_email !== undefined ? String(row[colIdx.attendee_email] || '').trim().toLowerCase() : '';
+        var rawOrg = colIdx.organization !== undefined ? String(row[colIdx.organization] || '').trim() : '';
+        var rawStatus = colIdx.rsvp_status !== undefined ? String(row[colIdx.rsvp_status] || '').trim().toUpperCase() : '';
+        var rawUpdated = colIdx.updated_at !== undefined ? String(row[colIdx.updated_at] || '').trim() : '';
+
+        if (!rawName && !rawStatus) continue;
+
+        if (rawStatus === 'GOING') confirmed++;
+        else if (rawStatus === 'MAYBE') maybe++;
+        else if (rawStatus === 'NOT_GOING') notGoing++;
+
+        // Strict public whitelist: NO email, NO phone, NO notes, NO IC
+        attendees.push({
+          event_id: evId,
+          attendee_name: rawName,
+          organization: rawOrg || orgByEmail[rawEmail] || '',
+          rsvp_status: rawStatus,
+          updated_at: rawUpdated,
+        });
+      }
+    }
+
+    payloadData = {
+      updated_at: new Date(nowMs).toISOString(),
+      summary: {
+        total: attendees.length,
+        confirmed: confirmed,
+        maybe: maybe,
+        not_going: notGoing,
+      },
+      attendees: attendees,
+    };
+
+    try {
+      cache.put(exportCacheKey, JSON.stringify(payloadData), 300);
+    } catch (e) {}
+  }
+
+  return {
+    ok: true,
+    updated_at: payloadData.updated_at,
+    summary: payloadData.summary,
+    rate_limit: {
+      limit_per_day: 24,
+      min_interval_seconds: 3600,
+      remaining_today: rateInfo.remainingToday,
+      next_allowed_at: rateInfo.nextAllowedAt,
+    },
+    attendees: payloadData.attendees,
+  };
+}
+
+function getExportApiKeyList_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('RSVP_EXPORT_API_KEYS') || '';
+  return raw
+    .split(',')
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
+}
+
+function maskExportApiKey_(key) {
+  var s = String(key || '');
+  if (s.length <= 10) {
+    return s.slice(0, 3) + '••••' + s.slice(-2);
+  }
+  return s.slice(0, 9) + '••••••••' + s.slice(-4);
+}
+
+function buildMaskedExportKeys_(keys) {
+  return keys.map(function (k) {
+    return {
+      key_hash: sha256ShortHex_(k),
+      masked_key: maskExportApiKey_(k),
+    };
+  });
+}
+
+function handleAdminGetExportApiKeys_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  return {
+    ok: true,
+    keys: buildMaskedExportKeys_(getExportApiKeyList_()),
+  };
+}
+
+function handleAdminGenerateExportApiKey_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var keys = getExportApiKeyList_();
+  var rawKey = 'rsvp_exp_' + Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+  keys.push(rawKey);
+  PropertiesService.getScriptProperties().setProperty('RSVP_EXPORT_API_KEYS', keys.join(','));
+  return {
+    ok: true,
+    rawKey: rawKey,
+    keys: buildMaskedExportKeys_(keys),
+  };
+}
+
+function handleAdminRevokeExportApiKey_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var targetHash = String(body.keyHash || '').trim();
+  if (!targetHash) {
+    return { ok: false, error: 'keyHash diperlukan.' };
+  }
+  var keys = getExportApiKeyList_();
+  var nextKeys = [];
+  var removed = false;
+  for (var i = 0; i < keys.length; i++) {
+    if (!removed && sha256ShortHex_(keys[i]) === targetHash) {
+      removed = true;
+      continue;
+    }
+    nextKeys.push(keys[i]);
+  }
+  if (!removed) {
+    return { ok: false, error: 'API Key tidak dijumpai.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('RSVP_EXPORT_API_KEYS', nextKeys.join(','));
+  return {
+    ok: true,
+    keys: buildMaskedExportKeys_(nextKeys),
+  };
 }
 
 function handleGetEvent_(ss, eventId) {
@@ -3353,6 +3682,7 @@ function getUserPointsSummary_(ss, email) {
 
 function handleUserGetPoints_(ss, body) {
   var tokenUser = verifyGoogleIdToken_(body.idToken);
+  syncRsvpsToUsers_(ss, tokenUser.email);
   var userProfile = upsertUserProfile_(ss, tokenUser.email, {
     name_if_empty: tokenUser.name,
     picture_if_empty: tokenUser.picture,
@@ -3363,6 +3693,174 @@ function handleUserGetPoints_(ss, body) {
     user: userProfile,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
+  };
+}
+
+function syncRsvpsToUsers_(ss, onlyEmail) {
+  var targetEmail = onlyEmail ? String(onlyEmail).trim().toLowerCase() : '';
+  var rsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var events = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var eventNames = {};
+  for (var e = 0; e < events.length; e++) {
+    var eid = String(events[e].event_id || '').trim();
+    if (eid) eventNames[eid] = String(events[e].event_name || eid);
+  }
+
+  var usersSheet = ss.getSheetByName(SHEET_NAMES.USERS);
+  var usersData = usersSheet.getDataRange().getValues();
+  var usersHeaders = usersData[0];
+  var usersCol = indexMap_(usersHeaders);
+
+  var existingUsers = {};
+  for (var u = 1; u < usersData.length; u++) {
+    var ue = String(usersData[u][usersCol.email] || '').trim().toLowerCase();
+    if (ue) existingUsers[ue] = u + 1;
+  }
+
+  var ptsSheet = ss.getSheetByName(SHEET_NAMES.USER_POINTS);
+  var ptsData = ptsSheet.getDataRange().getValues();
+  var ptsHeaders = ptsData[0];
+  var ptsCol = indexMap_(ptsHeaders);
+
+  var existingPointKeys = {};
+  var pointsTotalByEmail = {};
+  for (var p = 1; p < ptsData.length; p++) {
+    var pe = String(ptsData[p][ptsCol.user_email] || '').trim().toLowerCase();
+    if (!pe) continue;
+    pointsTotalByEmail[pe] = (pointsTotalByEmail[pe] || 0) + Number(ptsData[p][ptsCol.points] || 0);
+    var srcType = String(ptsData[p][ptsCol.source_type] || '').trim().toUpperCase();
+    var srcId = String(ptsData[p][ptsCol.source_id] || '').trim();
+    if (srcType && srcId) {
+      existingPointKeys[pe + '|' + srcType + '|' + srcId] = true;
+    }
+  }
+
+  var rsvpUsersMap = {};
+  var newPointRows = [];
+  var nowIso = new Date().toISOString();
+
+  for (var r = 0; r < rsvps.length; r++) {
+    var rv = rsvps[r];
+    var email = String(rv.attendee_email || '').trim().toLowerCase();
+    if (!email) continue;
+    if (targetEmail && email !== targetEmail) continue;
+
+    var evId = String(rv.event_id || '').trim();
+    var status = String(rv.rsvp_status || 'GOING').trim().toUpperCase();
+    var name = String(rv.attendee_name || '').trim();
+    var phone = String(rv.attendee_phone || '').trim();
+    var picture = String(rv.attendee_picture || '').trim();
+    var updatedAt = String(rv.updated_at || nowIso);
+
+    if (!rsvpUsersMap[email]) {
+      rsvpUsersMap[email] = {
+        email: email,
+        name: name,
+        phone: phone,
+        picture: picture,
+        created_at: updatedAt,
+      };
+    } else {
+      if (!rsvpUsersMap[email].name && name) rsvpUsersMap[email].name = name;
+      if (!rsvpUsersMap[email].phone && phone) rsvpUsersMap[email].phone = phone;
+      if (!rsvpUsersMap[email].picture && picture) rsvpUsersMap[email].picture = picture;
+    }
+
+    if (evId) {
+      var ptKey = email + '|RSVP|' + evId;
+      if (!existingPointKeys[ptKey]) {
+        existingPointKeys[ptKey] = true;
+        pointsTotalByEmail[email] = (pointsTotalByEmail[email] || 0) + 1;
+        var ptObj = {
+          tx_id: 'pt-' + Utilities.getUuid().slice(0, 10),
+          user_email: email,
+          event_id: evId,
+          source_type: 'RSVP',
+          source_id: evId,
+          points: 1,
+          description: 'RSVP (' + status + ') — ' + (eventNames[evId] || evId),
+          created_at: updatedAt,
+        };
+        newPointRows.push(
+          ptsHeaders.map(function (h) {
+            return ptObj[h] !== undefined ? ptObj[h] : '';
+          })
+        );
+      }
+    }
+  }
+
+  if (newPointRows.length > 0) {
+    ptsSheet
+      .getRange(ptsSheet.getLastRow() + 1, 1, newPointRows.length, ptsHeaders.length)
+      .setValues(newPointRows);
+  }
+
+  var newUserRows = [];
+  for (var mail in rsvpUsersMap) {
+    if (!rsvpUsersMap.hasOwnProperty(mail)) continue;
+    var info = rsvpUsersMap[mail];
+    var totalPts = pointsTotalByEmail[mail] || 0;
+    if (existingUsers[mail]) {
+      var rowNum = existingUsers[mail];
+      if (usersCol.total_points !== undefined) {
+        usersSheet.getRange(rowNum, usersCol.total_points + 1).setValue(totalPts);
+      }
+    } else {
+      var uObj = {
+        user_id: 'usr-' + Utilities.getUuid().slice(0, 8),
+        email: mail,
+        name: info.name,
+        phone: info.phone,
+        organization: '',
+        job_title: '',
+        picture: info.picture,
+        bio: '',
+        total_points: totalPts,
+        created_at: info.created_at || nowIso,
+        updated_at: nowIso,
+      };
+      newUserRows.push(
+        usersHeaders.map(function (h) {
+          return uObj[h] !== undefined ? uObj[h] : '';
+        })
+      );
+    }
+  }
+
+  if (newUserRows.length > 0) {
+    usersSheet
+      .getRange(usersSheet.getLastRow() + 1, 1, newUserRows.length, usersHeaders.length)
+      .setValues(newUserRows);
+  }
+
+  return {
+    createdUsers: newUserRows.length,
+    awardedPoints: newPointRows.length,
+  };
+}
+
+function handleAdminSyncRsvpUsers_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var res = syncRsvpsToUsers_(ss, null);
+  var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+  var allRsvps = getSheetObjects_(ss, SHEET_NAMES.RSVPS);
+  var visibleEventMap = {};
+  for (var i = 0; i < allEvents.length; i++) {
+    var evId = String(allEvents[i].event_id || '').trim();
+    if (evId) {
+      visibleEventMap[evId] = {
+        event_id: evId,
+        event_name: String(allEvents[i].event_name || ''),
+        event_date: formatSheetDate_(allEvents[i].event_date),
+      };
+    }
+  }
+  return {
+    ok: true,
+    createdUsers: res.createdUsers,
+    awardedPoints: res.awardedPoints,
+    users: buildUserParticipations_(ss, allRsvps, visibleEventMap),
   };
 }
 

@@ -1,9 +1,35 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { userGetPoints, userUpdateProfile } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import QrCameraScanner from '../components/QrCameraScanner';
 import { USER_SESSION_KEY } from '../lib/config';
+
+function escapeVCard(val) {
+  return String(val || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+function buildVCardString(user) {
+  const fullName = String(user?.name || user?.email || 'Peserta RSVP').trim();
+  const lines = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `FN:${escapeVCard(fullName)}`,
+    `N:${escapeVCard(fullName)};;;;`,
+  ];
+  if (user?.organization) lines.push(`ORG:${escapeVCard(user.organization)}`);
+  if (user?.job_title) lines.push(`TITLE:${escapeVCard(user.job_title)}`);
+  if (user?.phone) lines.push(`TEL;TYPE=CELL:${String(user.phone).trim()}`);
+  if (user?.email) lines.push(`EMAIL;TYPE=INTERNET:${String(user.email).trim()}`);
+  if (user?.bio) lines.push(`NOTE:${escapeVCard(user.bio)}`);
+  lines.push('END:VCARD');
+  return lines.join('\r\n');
+}
 
 export default function LoginPage() {
   const [idToken, setIdToken] = useState(() => sessionStorage.getItem(USER_SESSION_KEY) || '');
@@ -22,6 +48,8 @@ export default function LoginPage() {
   const [profBio, setProfBio] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
+  const [showContactQr, setShowContactQr] = useState(false);
+  const [contactQrDataUrl, setContactQrDataUrl] = useState('');
   const navigate = useNavigate();
 
   const loadUserPoints = useCallback(async (token) => {
@@ -41,6 +69,7 @@ export default function LoginPage() {
     } catch (err) {
       setError(err.message || 'Sesi log masuk tamat. Sila log masuk semula.');
       sessionStorage.removeItem(USER_SESSION_KEY);
+      window.dispatchEvent(new Event('rsvp-auth-changed'));
       setIdToken('');
       setUser(null);
     } finally {
@@ -54,17 +83,58 @@ export default function LoginPage() {
     }
   }, [idToken, loadUserPoints]);
 
+  useEffect(() => {
+    if (!showContactQr || !user) {
+      setContactQrDataUrl('');
+      return;
+    }
+    const vcard = buildVCardString(user);
+    QRCode.toDataURL(vcard, { width: 280, margin: 2 })
+      .then((url) => setContactQrDataUrl(url))
+      .catch(() => setContactQrDataUrl(''));
+  }, [showContactQr, user]);
+
+  useEffect(() => {
+    const syncAuth = () => {
+      const token = sessionStorage.getItem(USER_SESSION_KEY) || '';
+      if (!token) {
+        setIdToken('');
+        setUser(null);
+        setTotalPoints(0);
+        setTransactions([]);
+        setShowContactQr(false);
+      }
+    };
+    window.addEventListener('rsvp-auth-changed', syncAuth);
+    return () => window.removeEventListener('rsvp-auth-changed', syncAuth);
+  }, []);
+
   const handleGoogleSuccess = useCallback((credential) => {
     sessionStorage.setItem(USER_SESSION_KEY, credential);
+    window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken(credential);
   }, []);
 
   function handleLogout() {
     sessionStorage.removeItem(USER_SESSION_KEY);
+    window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken('');
     setUser(null);
     setTotalPoints(0);
     setTransactions([]);
+    setShowContactQr(false);
+  }
+
+  function handleDownloadVCard() {
+    if (!user) return;
+    const vcard = buildVCardString(user);
+    const blob = new Blob([vcard], { type: 'text/vcard;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(user.name || 'contact').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.vcf`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const processQrValue = useCallback(
@@ -167,69 +237,150 @@ export default function LoginPage() {
         <div className="col-lg-9">
           {/* User Profile & Total Points Banner */}
           <div className="card shadow-sm mb-4">
-            <div className="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-              <div className="d-flex align-items-center gap-3">
-                {user?.picture ? (
-                  <img
-                    src={user.picture}
-                    alt={user.name}
-                    className="rounded-circle border object-fit-cover"
-                    style={{ width: 56, height: 56 }}
-                  />
-                ) : (
-                  <span
-                    className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold fs-4"
-                    style={{ width: 56, height: 56 }}
-                  >
-                    {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
-                  </span>
-                )}
-                <div>
-                  <h1 className="h5 fw-bold mb-0">{user?.name || 'Peserta'}</h1>
-                  <div className="small text-body-secondary">{user?.email}</div>
-                  {(user?.job_title || user?.organization) && (
-                    <div className="small text-body-secondary">
-                      {[user.job_title, user.organization].filter(Boolean).join(' • ')}
+            <div className="card-body p-3 p-md-4">
+              <div className="row g-3 align-items-center">
+                <div className="col-md-7">
+                  <div className="d-flex align-items-center gap-3">
+                    {user?.picture ? (
+                      <img
+                        src={user.picture}
+                        alt={user.name}
+                        className="rounded-circle border object-fit-cover flex-shrink-0"
+                        style={{ width: 60, height: 60 }}
+                      />
+                    ) : (
+                      <span
+                        className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold fs-4 flex-shrink-0"
+                        style={{ width: 60, height: 60 }}
+                      >
+                        {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <h1 className="h5 fw-bold mb-0 text-truncate">{user?.name || 'Peserta'}</h1>
+                      <div className="small text-body-secondary text-break">{user?.email}</div>
+                      {(user?.job_title || user?.organization) && (
+                        <div className="small text-body-secondary text-truncate">
+                          {[user.job_title, user.organization].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                      {user?.phone && (
+                        <div className="small text-body-secondary font-monospace">
+                          <i className="bi bi-telephone me-1"></i>
+                          {user.phone}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <div className="text-end me-2">
-                  <div className="small text-body-secondary">Jumlah Mata Terkumpul</div>
-                  <div className="h3 fw-bold text-primary mb-0">
-                    <i className="bi bi-star-fill text-warning me-1"></i>
-                    {totalPoints} Mata
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEditingProfile((prev) => !prev)}
-                  className="btn btn-outline-primary btn-sm"
-                >
-                  <i className="bi bi-pencil-square me-1"></i>
-                  Edit Profil
-                </button>
-                <button
-                  type="button"
-                  onClick={() => loadUserPoints(idToken)}
-                  disabled={loading}
-                  className="btn btn-outline-secondary btn-sm"
-                  title="Muat Semula"
-                >
-                  <i className="bi bi-arrow-clockwise"></i>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="btn btn-outline-danger btn-sm"
-                >
-                  Keluar
-                </button>
+
+                <div className="col-md-5">
+                  <div className="d-flex flex-column align-items-stretch align-items-md-end gap-2">
+                    <div className="d-flex align-items-center justify-content-between justify-content-md-end gap-2 bg-body-tertiary border rounded px-3 py-2">
+                      <span className="small text-body-secondary">Jumlah Mata</span>
+                      <span className="h5 fw-bold text-primary mb-0">
+                        <i className="bi bi-star-fill text-warning me-1"></i>
+                        {totalPoints} Mata
+                      </span>
+                    </div>
+
+                    <div className="d-flex flex-wrap justify-content-between justify-content-md-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowContactQr((prev) => !prev)}
+                        className={`btn btn-sm flex-grow-1 flex-md-grow-0 ${
+                          showContactQr ? 'btn-success' : 'btn-outline-success'
+                        }`}
+                      >
+                        <i className="bi bi-qr-code me-1"></i>
+                        QR Kenalan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile((prev) => !prev)}
+                        className={`btn btn-sm flex-grow-1 flex-md-grow-0 ${
+                          editingProfile ? 'btn-primary' : 'btn-outline-primary'
+                        }`}
+                      >
+                        <i className="bi bi-pencil-square me-1"></i>
+                        Edit Profil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => loadUserPoints(idToken)}
+                        disabled={loading}
+                        className="btn btn-outline-secondary btn-sm"
+                        title="Muat Semula"
+                      >
+                        <i className="bi bi-arrow-clockwise"></i>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="btn btn-outline-danger btn-sm"
+                      >
+                        <i className="bi bi-box-arrow-right me-1"></i>
+                        Keluar
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
+
+          {showContactQr && user && (
+            <div className="card shadow-sm mb-4 border-success">
+              <div className="card-header bg-success-subtle d-flex align-items-center justify-content-between">
+                <span className="fw-bold small">
+                  <i className="bi bi-person-vcard me-2 text-success"></i>
+                  QR Kad Kenalan (vCard)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowContactQr(false)}
+                  className="btn-close btn-sm"
+                  aria-label="Tutup"
+                ></button>
+              </div>
+              <div className="card-body p-3 p-md-4 text-center">
+                <p className="small text-body-secondary mb-3">
+                  Imbas kod QR ini menggunakan kamera telefon untuk terus menyimpan nombor &amp; maklumat kenalan ke dalam telefon.
+                </p>
+                {contactQrDataUrl ? (
+                  <img
+                    src={contactQrDataUrl}
+                    alt={`vCard QR ${user.name || user.email}`}
+                    className="img-fluid border rounded p-2 bg-white shadow-sm mb-3"
+                    style={{ maxWidth: 240 }}
+                  />
+                ) : (
+                  <div className="py-4 text-body-secondary small">Menjana QR vCard...</div>
+                )}
+                <div className="small text-body-secondary mb-3">
+                  <div className="fw-semibold text-body">{user.name || 'Peserta'}</div>
+                  {user.job_title || user.organization ? (
+                    <div>{[user.job_title, user.organization].filter(Boolean).join(' • ')}</div>
+                  ) : null}
+                  <div>{user.email}</div>
+                  {user.phone ? <div className="font-monospace">{user.phone}</div> : null}
+                </div>
+                {(!user.phone || !user.organization || !user.job_title) && (
+                  <div className="alert alert-light border small py-2 mb-3">
+                    Tip: Lengkapkan No. Telefon, Organisasi &amp; Jawatan di <strong>Edit Profil</strong> supaya kenalan tersimpan penuh.
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDownloadVCard}
+                  className="btn btn-outline-success btn-sm"
+                >
+                  <i className="bi bi-download me-1"></i>
+                  Muat Turun Kad Kenalan (.vcf)
+                </button>
+              </div>
+            </div>
+          )}
 
           {profileMsg && (
             <div className="alert alert-success py-2 small mb-3">{profileMsg}</div>

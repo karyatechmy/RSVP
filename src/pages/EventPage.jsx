@@ -123,6 +123,7 @@ export default function EventPage() {
 
   const handleGoogleSuccess = useCallback((credential, profile) => {
     sessionStorage.setItem(USER_SESSION_KEY, credential);
+    window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken(credential);
     setGoogleUser(profile);
     if (profile?.name) setAttendeeName(profile.name);
