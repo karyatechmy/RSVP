@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { userGetPoints, userUpdateProfile } from '../lib/api';
+import { userGetPoints, userUpdateProfile, userVoteTopic } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import QrCameraScanner from '../components/QrCameraScanner';
+import TopicVotingPanel from '../components/TopicVotingPanel';
 import { USER_SESSION_KEY } from '../lib/config';
 
 function escapeVCard(val) {
@@ -50,6 +51,9 @@ export default function LoginPage() {
   const [profileMsg, setProfileMsg] = useState('');
   const [showContactQr, setShowContactQr] = useState(false);
   const [contactQrDataUrl, setContactQrDataUrl] = useState('');
+  const [isVoter, setIsVoter] = useState(false);
+  const [voterRole, setVoterRole] = useState('');
+  const [voterTopics, setVoterTopics] = useState([]);
   const navigate = useNavigate();
 
   const loadUserPoints = useCallback(async (token) => {
@@ -66,6 +70,9 @@ export default function LoginPage() {
       setProfBio(res.user?.bio || '');
       setTotalPoints(res.totalPoints || 0);
       setTransactions(res.transactions || []);
+      setIsVoter(Boolean(res.isVoter));
+      setVoterRole(res.voterRole || '');
+      setVoterTopics(res.topics || []);
     } catch (err) {
       setError(err.message || 'Sesi log masuk tamat. Sila log masuk semula.');
       sessionStorage.removeItem(USER_SESSION_KEY);
@@ -123,6 +130,9 @@ export default function LoginPage() {
     setTotalPoints(0);
     setTransactions([]);
     setShowContactQr(false);
+    setIsVoter(false);
+    setVoterRole('');
+    setVoterTopics([]);
   }
 
   function handleDownloadVCard() {
@@ -585,6 +595,27 @@ export default function LoginPage() {
               )}
             </div>
           </div>
+
+          {isVoter && (
+            <div className="card shadow-sm mt-4 border-info">
+              <div className="card-header bg-info-subtle d-flex align-items-center justify-content-between">
+                <span className="fw-bold small">
+                  <i className="bi bi-hand-thumbs-up-fill me-2 text-info"></i>
+                  Undian Topik ({voterRole || 'PANEL'})
+                </span>
+                <span className="badge text-bg-info">Akses Pengundi</span>
+              </div>
+              <div className="card-body">
+                <TopicVotingPanel
+                  idToken={idToken}
+                  isCommittee={true}
+                  topics={voterTopics}
+                  onTopicsUpdated={setVoterTopics}
+                  onVoteTopic={userVoteTopic}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

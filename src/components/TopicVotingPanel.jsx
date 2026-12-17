@@ -6,6 +6,7 @@ export default function TopicVotingPanel({
   isCommittee,
   topics = [],
   onTopicsUpdated,
+  onVoteTopic,
 }) {
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'VOTE' | 'PENDING' | 'APPROVED' | 'KHAS'
   const [comments, setComments] = useState({});
@@ -33,7 +34,8 @@ export default function TopicVotingPanel({
     setFeedback({ type: '', message: '' });
     try {
       const comment = comments[speakerId] !== undefined ? comments[speakerId] : '';
-      const res = await adminVoteTopic(idToken, speakerId, vote, comment);
+      const voteFn = onVoteTopic || adminVoteTopic;
+      const res = await voteFn(idToken, speakerId, vote, comment);
       onTopicsUpdated(res.topics || []);
       setFeedback({
         type: 'success',

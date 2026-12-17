@@ -16,6 +16,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
   const [editOrg, setEditOrg] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editBio, setEditBio] = useState('');
+  const [editRole, setEditRole] = useState('USER');
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [adjPoints, setAdjPoints] = useState('5');
@@ -51,6 +52,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
     setEditOrg(u.organization || '');
     setEditTitle(u.job_title || '');
     setEditBio(u.bio || '');
+    setEditRole((u.role || 'USER').toUpperCase() === 'PANEL' ? 'PANEL' : 'USER');
     setAdjPoints('5');
     setAdjReason('');
     setModalMsg({ type: '', text: '' });
@@ -68,6 +70,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         organization: editOrg.trim(),
         job_title: editTitle.trim(),
         bio: editBio.trim(),
+        role: editRole,
       });
       if (onUsersUpdated) onUsersUpdated(res.users || []);
       setModalMsg({ type: 'success', text: 'Profil pengguna berjaya dikemas kini.' });
@@ -267,7 +270,17 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                   {paginatedUsers.map((u) => (
                     <tr key={u.attendee_email}>
                       <td className="ps-3">
-                        <div className="fw-semibold">{u.attendee_name || '—'}</div>
+                        <div className="fw-semibold">
+                          {u.attendee_name || '—'}
+                          <span
+                            className={`badge ms-2 ${
+                              u.role === 'PANEL' ? 'text-bg-info' : 'text-bg-light border text-body-secondary'
+                            }`}
+                            style={{ fontSize: 10 }}
+                          >
+                            {u.role === 'PANEL' ? 'PANEL' : 'USER'}
+                          </span>
+                        </div>
                         <div className="text-body-secondary">{u.attendee_email}</div>
                         {(u.job_title || u.organization) && (
                           <div className="text-body-secondary" style={{ fontSize: 11 }}>
@@ -413,6 +426,20 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
                       />
+                    </div>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Peranan Pengguna (Role)</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value)}
+                    >
+                      <option value="USER">USER (Peserta Biasa — Lalai)</option>
+                      <option value="PANEL">PANEL (Pengundi Topik di Halaman Login)</option>
+                    </select>
+                    <div className="form-text">
+                      Pengguna berperanan <strong>PANEL</strong> akan melihat bahagian Undian Topik selepas log masuk di portal pengguna.
                     </div>
                   </div>
                   <div className="mb-3">

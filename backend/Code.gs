@@ -130,11 +130,14 @@ var HEADERS = {
     'job_title',
     'picture',
     'bio',
+    'role',
     'total_points',
     'created_at',
     'updated_at',
   ],
 };
+
+var VALID_USER_ROLES = ['USER', 'PANEL'];
 
 var VALID_INVITE_TYPES = ['SPEAKER', 'GUEST'];
 var VALID_TOPIC_TYPES = ['VOTE', 'KHAS'];
@@ -282,6 +285,11 @@ function doPost(e) {
       case 'userClaimSpecialQr':
         return jsonResponse_(withLock_(function () {
           return handleUserClaimSpecialQr_(ss, body);
+        }));
+
+      case 'userVoteTopic':
+        return jsonResponse_(withLock_(function () {
+          return handleUserVoteTopic_(ss, body);
         }));
 
       case 'adminListEvents':
@@ -2391,6 +2399,8 @@ function buildUserParticipations_(ss, scopedRsvps, visibleEventMap) {
     var ur = usersSheetRows[uIdx];
     var uEmail = String(ur.email || '').trim().toLowerCase();
     if (!uEmail) continue;
+    var urRole = String(ur.role || 'USER').trim().toUpperCase();
+    if (VALID_USER_ROLES.indexOf(urRole) === -1) urRole = 'USER';
     userMap[uEmail] = {
       user_id: String(ur.user_id || ''),
       attendee_email: uEmail,
@@ -2400,6 +2410,7 @@ function buildUserParticipations_(ss, scopedRsvps, visibleEventMap) {
       job_title: String(ur.job_title || ''),
       picture: String(ur.picture || ''),
       bio: String(ur.bio || ''),
+      role: urRole,
       total_points: pointsByEmail[uEmail] !== undefined ? pointsByEmail[uEmail] : Number(ur.total_points || 0),
       event_ids_map: {},
       events: [],
@@ -2432,6 +2443,7 @@ function buildUserParticipations_(ss, scopedRsvps, visibleEventMap) {
         job_title: '',
         picture: '',
         bio: '',
+        role: 'USER',
         total_points: pointsByEmail[email] || 0,
         event_ids_map: {},
         events: [],
@@ -3140,7 +3152,103 @@ function getEligibleTopicVoters_(ss) {
     seen[email] = true;
     voters.push({ email: email, role: role });
   }
+  var userRows = getSheetObjects_(ss, SHEET_NAMES.USERS);
+  for (var u = 0; u < userRows.length; u++) {
+    var uEmail = String(userRows[u].email || '').trim().toLowerCase();
+    var uRole = String(userRows[u].role || 'USER').trim().toUpperCase();
+    if (!uEmail || seen[uEmail]) continue;
+    if (uRole !== 'PANEL') continue;
+    seen[uEmail] = true;
+    voters.push({ email: uEmail, role: 'PANEL' });
+  }
   return voters;
+}
+
+function getVoterRoleForEmail_(ss, email) {
+  var cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return '';
+  var voters = getEligibleTopicVoters_(ss);
+  for (var i = 0; i < voters.length; i++) {
+    if (voters[i].email === cleanEmail) {
+      return voters[i].role;
+    }
+  }
+  return '';
+}
+
+function castTopicVoteForVoter_(ss, voterEmail, voterRole, body) {
+  var speakerId = String(body.speakerId || '').trim();
+  var vote = String(body.vote || '').trim().toUpperCase();
+  var comment = String(body.comment || '').trim().slice(0, 300);
+
+  if (!speakerId) {
+    return { ok: false, error: 'speakerId diperlukan.' };
+  }
+  if (VALID_VOTES.indexOf(vote) === -1) {
+    return { ok: false, error: 'Undian tidak sah (APPROVE atau REJECT).' };
+  }
+
+  var speakersData = getSpeakersMap_(ss);
+  var speaker = speakersData.map[speakerId];
+  if (!speaker) {
+    return { ok: false, error: 'Topik / Speaker tidak dijumpai.' };
+  }
+  if (String(speaker.topic_type || 'VOTE').toUpperCase() === 'KHAS') {
+    return { ok: false, error: 'Topik bertanda KHAS tidak memerlukan undian.' };
+  }
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.TOPIC_VOTES);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var colIdx = indexMap_(headers);
+  var existingRow = -1;
+
+  for (var r = 1; r < data.length; r++) {
+    var rowSp = String(data[r][colIdx.speaker_id] || '').trim();
+    var rowVoter = String(data[r][colIdx.voter_email] || '').trim().toLowerCase();
+    if (rowSp === speakerId && rowVoter === voterEmail) {
+      existingRow = r + 1;
+      break;
+    }
+  }
+
+  var nowIso = new Date().toISOString();
+  var voteId = existingRow > 0 ? String(data[existingRow - 1][colIdx.vote_id]) : 'vt-' + Utilities.getUuid().slice(0, 8);
+  var obj = {
+    vote_id: voteId,
+    speaker_id: speakerId,
+    voter_email: voterEmail,
+    voter_role: voterRole,
+    vote: vote,
+    comment: comment,
+    updated_at: nowIso,
+  };
+
+  var rowValues = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+
+  if (existingRow > 0) {
+    sheet.getRange(existingRow, 1, 1, rowValues.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  invalidateAllPublicEventCaches_(ss);
+
+  return {
+    ok: true,
+    topics: buildTopicsWithVotes_(ss, speakersData.list, voterEmail),
+  };
+}
+
+function handleUserVoteTopic_(ss, body) {
+  var tokenUser = verifyGoogleIdToken_(body.idToken);
+  var voterRole = getVoterRoleForEmail_(ss, tokenUser.email);
+  if (!voterRole) {
+    return { ok: false, error: 'Akses ditolak: Hanya pengguna berperanan PANEL atau ADMIN dibenarkan mengundi.' };
+  }
+  return castTopicVoteForVoter_(ss, tokenUser.email, voterRole, body);
 }
 
 function getTopicApprovalMap_(ss, speakersList) {
@@ -3295,69 +3403,7 @@ function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
 
 function handleAdminVoteTopic_(ss, body) {
   var admin = requireAdmin_(ss, body.idToken);
-  var speakerId = String(body.speakerId || '').trim();
-  var vote = String(body.vote || '').trim().toUpperCase();
-  var comment = String(body.comment || '').trim().slice(0, 300);
-
-  if (!speakerId) {
-    return { ok: false, error: 'speakerId diperlukan.' };
-  }
-  if (VALID_VOTES.indexOf(vote) === -1) {
-    return { ok: false, error: 'Undian tidak sah (APPROVE atau REJECT).' };
-  }
-
-  var speakersData = getSpeakersMap_(ss);
-  var speaker = speakersData.map[speakerId];
-  if (!speaker) {
-    return { ok: false, error: 'Topik / Speaker tidak dijumpai.' };
-  }
-  if (String(speaker.topic_type || 'VOTE').toUpperCase() === 'KHAS') {
-    return { ok: false, error: 'Topik bertanda KHAS tidak memerlukan undian.' };
-  }
-
-  var sheet = ss.getSheetByName(SHEET_NAMES.TOPIC_VOTES);
-  var data = sheet.getDataRange().getValues();
-  var headers = data[0];
-  var colIdx = indexMap_(headers);
-  var existingRow = -1;
-
-  for (var r = 1; r < data.length; r++) {
-    var rowSp = String(data[r][colIdx.speaker_id] || '').trim();
-    var rowVoter = String(data[r][colIdx.voter_email] || '').trim().toLowerCase();
-    if (rowSp === speakerId && rowVoter === admin.email) {
-      existingRow = r + 1;
-      break;
-    }
-  }
-
-  var nowIso = new Date().toISOString();
-  var voteId = existingRow > 0 ? String(data[existingRow - 1][colIdx.vote_id]) : 'vt-' + Utilities.getUuid().slice(0, 8);
-  var obj = {
-    vote_id: voteId,
-    speaker_id: speakerId,
-    voter_email: admin.email,
-    voter_role: admin.role,
-    vote: vote,
-    comment: comment,
-    updated_at: nowIso,
-  };
-
-  var rowValues = headers.map(function (h) {
-    return obj[h] !== undefined ? obj[h] : '';
-  });
-
-  if (existingRow > 0) {
-    sheet.getRange(existingRow, 1, 1, rowValues.length).setValues([rowValues]);
-  } else {
-    sheet.appendRow(rowValues);
-  }
-
-  invalidateAllPublicEventCaches_(ss);
-
-  return {
-    ok: true,
-    topics: buildTopicsWithVotes_(ss, speakersData.list, admin.email),
-  };
+  return castTopicVoteForVoter_(ss, admin.email, admin.role, body);
 }
 
 function handleAdminUpdateSpeakerTopicType_(ss, body) {
@@ -3603,6 +3649,12 @@ function upsertUserProfile_(ss, email, updates) {
     if (updates.organization !== undefined) existing.organization = String(updates.organization).trim();
     if (updates.job_title !== undefined) existing.job_title = String(updates.job_title).trim();
     if (updates.bio !== undefined) existing.bio = String(updates.bio).trim().slice(0, 500);
+    if (updates.role !== undefined) {
+      var nextRole = String(updates.role || 'USER').trim().toUpperCase();
+      if (VALID_USER_ROLES.indexOf(nextRole) !== -1) existing.role = nextRole;
+    } else if (!String(existing.role || '').trim()) {
+      existing.role = 'USER';
+    }
     if (updates.total_points !== undefined) existing.total_points = Number(updates.total_points || 0);
     existing.updated_at = nowIso;
 
@@ -3614,6 +3666,8 @@ function upsertUserProfile_(ss, email, updates) {
   }
 
   var summary = getUserPointsSummary_(ss, cleanEmail);
+  var initRole = String(updates.role || 'USER').trim().toUpperCase();
+  if (VALID_USER_ROLES.indexOf(initRole) === -1) initRole = 'USER';
   var newObj = {
     user_id: 'usr-' + Utilities.getUuid().slice(0, 8),
     email: cleanEmail,
@@ -3623,6 +3677,7 @@ function upsertUserProfile_(ss, email, updates) {
     job_title: String(updates.job_title || '').trim(),
     picture: String(updates.picture !== undefined ? updates.picture : (updates.picture_if_empty || '')).trim(),
     bio: String(updates.bio || '').trim().slice(0, 500),
+    role: initRole,
     total_points: updates.total_points !== undefined ? Number(updates.total_points || 0) : summary.totalPoints,
     created_at: nowIso,
     updated_at: nowIso,
@@ -3685,6 +3740,7 @@ function handleAdminUpdateUserProfile_(ss, body) {
     organization: p.organization !== undefined ? String(p.organization).trim() : undefined,
     job_title: p.job_title !== undefined ? String(p.job_title).trim() : undefined,
     bio: p.bio !== undefined ? String(p.bio).trim() : undefined,
+    role: p.role !== undefined ? String(p.role).trim().toUpperCase() : undefined,
   });
 
   var allEvents = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
@@ -3798,11 +3854,17 @@ function handleUserGetPoints_(ss, body) {
     picture_if_empty: tokenUser.picture,
   });
   var summary = getUserPointsSummary_(ss, tokenUser.email);
+  var voterRole = getVoterRoleForEmail_(ss, tokenUser.email);
+  var isVoter = Boolean(voterRole);
+  var topics = isVoter ? buildTopicsWithVotes_(ss, getSpeakersMap_(ss).list, tokenUser.email) : [];
   return {
     ok: true,
     user: userProfile,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
+    isVoter: isVoter,
+    voterRole: voterRole,
+    topics: topics,
   };
 }
 
@@ -3926,6 +3988,7 @@ function syncRsvpsToUsers_(ss, onlyEmail) {
         job_title: '',
         picture: info.picture,
         bio: '',
+        role: 'USER',
         total_points: totalPts,
         created_at: info.created_at || nowIso,
         updated_at: nowIso,

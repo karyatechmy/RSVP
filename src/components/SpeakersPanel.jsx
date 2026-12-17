@@ -19,10 +19,10 @@ export default function SpeakersPanel({
   onSpeakersUpdated,
   onInvitesUpdated,
 }) {
-  // Direct Tetamu / Panel Add (SUPER_ADMIN)
+  // Direct Speaker / Tetamu Khas Add (SUPER_ADMIN)
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
-  const [directSpeakerType, setDirectSpeakerType] = useState('PANEL');
+  const [directSpeakerType, setDirectSpeakerType] = useState('GUEST');
   const [imageUrl, setImageUrl] = useState('');
   const [bio, setBio] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -86,7 +86,7 @@ export default function SpeakersPanel({
       setBio('');
       setFeedback({
         type: 'success',
-        message: 'Tetamu / Panel berjaya ditambah ke direktori.',
+        message: 'Speaker / Tetamu Khas berjaya ditambah ke direktori.',
       });
     } catch (err) {
       setFeedback({
@@ -416,13 +416,13 @@ export default function SpeakersPanel({
       {/* SECTION 2: SUPER_ADMIN SPEAKERS DIRECTORY */}
       {isSuperAdmin && (
         <div className="row g-3">
-          {/* Add Tetamu / Panel Form */}
+          {/* Add Speaker / Tetamu Khas Form */}
           <div className="col-lg-4">
             <div className="card card-primary card-outline">
               <div className="card-header">
                 <h3 className="card-title">
                   <i className="bi bi-person-plus-fill me-2"></i>
-                  Tambah Tetamu / Panel
+                  Tambah Speaker / Tetamu Khas
                 </h3>
               </div>
               <form onSubmit={handleAddSpeaker}>
@@ -434,14 +434,14 @@ export default function SpeakersPanel({
                       value={directSpeakerType}
                       onChange={(e) => setDirectSpeakerType(e.target.value)}
                     >
-                      <option value="PANEL">Panel / Moderator</option>
                       <option value="GUEST">Tetamu Khas / VIP</option>
+                      <option value="SPEAKER">Speaker (Tanpa Topik Undian)</option>
                     </select>
                   </div>
 
                   <div className="mb-3">
                     <label className="form-label small fw-semibold">
-                      Nama Tetamu / Panel <span className="text-danger">*</span>
+                      Nama Speaker / Tetamu Khas <span className="text-danger">*</span>
                     </label>
                     <input
                       type="text"
@@ -460,7 +460,7 @@ export default function SpeakersPanel({
                       className="form-control"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="cth: Panel - TechTamu / VIP"
+                      placeholder="cth: Penceramah Utama / Tetamu Khas"
                     />
                   </div>
 
@@ -513,23 +513,23 @@ export default function SpeakersPanel({
                     ) : (
                       <i className="bi bi-plus-circle me-2"></i>
                     )}
-                    Tambah Tetamu / Panel
+                    Tambah Speaker / Tetamu Khas
                   </button>
                 </div>
               </form>
             </div>
           </div>
 
-          {/* Separate Directories: 1) Tetamu & Panel Kehadiran, 2) Speaker & Topik Pembentangan */}
+          {/* Separate Directories: 1) Tetamu Khas (Manual/Invite), 2) Speaker & Topik Pembentangan */}
           <div className="col-lg-8 d-flex flex-column gap-3">
-            {/* TABLE 1: TETAMU & PANEL KEHADIRAN */}
+            {/* TABLE 1: TETAMU KHAS & SPEAKER MANUAL */}
             <div className="card card-info card-outline mb-0">
               <div className="card-header d-flex align-items-center justify-content-between">
                 <h3 className="card-title mb-0">
                   <i className="bi bi-people-fill me-2"></i>
-                  Direktori Tetamu &amp; Panel Kehadiran ({guestPanelList.length})
+                  Direktori Tetamu Khas ({guestPanelList.length})
                 </h3>
-                <span className="badge text-bg-light border">Tidak Masuk Undian Topik</span>
+                <span className="badge text-bg-light border">Manual / Pautan Jemputan</span>
               </div>
               <div className="card-body p-0">
                 {guestPanelList.length === 0 ? (
@@ -574,7 +574,7 @@ export default function SpeakersPanel({
                             </td>
                             <td>
                               <span className="badge text-bg-light border">
-                                {sp.speaker_type === 'PANEL' ? 'PANEL' : 'TETAMU'}
+                                {sp.speaker_type === 'SPEAKER' ? 'SPEAKER' : 'TETAMU KHAS'}
                               </span>
                             </td>
                             <td className="text-body-secondary">{sp.created_by || '—'}</td>

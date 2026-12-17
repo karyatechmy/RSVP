@@ -185,3 +185,7 @@ export function userCheckinEvent(idToken, eventId) {
 export function userClaimSpecialQr(idToken, qrId) {
   return postAction('userClaimSpecialQr', { idToken, qrId });
 }
+
+export function userVoteTopic(idToken, speakerId, vote, comment) {
+  return postAction('userVoteTopic', { idToken, speakerId, vote, comment });
+}
