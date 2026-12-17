@@ -19,9 +19,10 @@ export default function SpeakersPanel({
   onSpeakersUpdated,
   onInvitesUpdated,
 }) {
-  // Direct Speaker Add (SUPER_ADMIN)
+  // Direct Tetamu / Panel Add (SUPER_ADMIN)
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
+  const [directSpeakerType, setDirectSpeakerType] = useState('PANEL');
   const [imageUrl, setImageUrl] = useState('');
   const [bio, setBio] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -44,13 +45,24 @@ export default function SpeakersPanel({
 
   // Presentation Preview Modal
   const [selectedSpeaker, setSelectedSpeaker] = useState(null);
-  const [speakersPage, setSpeakersPage] = useState(1);
+  const [guestPage, setGuestPage] = useState(1);
+  const [topicPage, setTopicPage] = useState(1);
 
-  const speakersTotalPages = Math.max(1, Math.ceil(speakers.length / SPEAKERS_PAGE_SIZE));
-  const safeSpeakersPage = Math.min(speakersPage, speakersTotalPages);
-  const paginatedSpeakers = speakers.slice(
-    (safeSpeakersPage - 1) * SPEAKERS_PAGE_SIZE,
-    safeSpeakersPage * SPEAKERS_PAGE_SIZE
+  const guestPanelList = speakers.filter((sp) => !String(sp.presentation_title || '').trim());
+  const topicSpeakersList = speakers.filter((sp) => Boolean(String(sp.presentation_title || '').trim()));
+
+  const guestTotalPages = Math.max(1, Math.ceil(guestPanelList.length / SPEAKERS_PAGE_SIZE));
+  const safeGuestPage = Math.min(guestPage, guestTotalPages);
+  const paginatedGuests = guestPanelList.slice(
+    (safeGuestPage - 1) * SPEAKERS_PAGE_SIZE,
+    safeGuestPage * SPEAKERS_PAGE_SIZE
+  );
+
+  const topicTotalPages = Math.max(1, Math.ceil(topicSpeakersList.length / SPEAKERS_PAGE_SIZE));
+  const safeTopicPage = Math.min(topicPage, topicTotalPages);
+  const paginatedTopicSpeakers = topicSpeakersList.slice(
+    (safeTopicPage - 1) * SPEAKERS_PAGE_SIZE,
+    safeTopicPage * SPEAKERS_PAGE_SIZE
   );
 
   async function handleAddSpeaker(e) {
@@ -64,6 +76,8 @@ export default function SpeakersPanel({
         title: title.trim(),
         image_url: imageUrl.trim(),
         bio: bio.trim(),
+        speaker_type: directSpeakerType,
+        topic_type: 'KHAS',
       });
       onSpeakersUpdated(res.speakers || []);
       setName('');
@@ -72,7 +86,7 @@ export default function SpeakersPanel({
       setBio('');
       setFeedback({
         type: 'success',
-        message: 'Speaker / Tetamu berjaya ditambah ke direktori.',
+        message: 'Tetamu / Panel berjaya ditambah ke direktori.',
       });
     } catch (err) {
       setFeedback({
@@ -402,20 +416,32 @@ export default function SpeakersPanel({
       {/* SECTION 2: SUPER_ADMIN SPEAKERS DIRECTORY */}
       {isSuperAdmin && (
         <div className="row g-3">
-          {/* Add Speaker Form */}
+          {/* Add Tetamu / Panel Form */}
           <div className="col-lg-4">
             <div className="card card-primary card-outline">
               <div className="card-header">
                 <h3 className="card-title">
-                  <i className="bi bi-mic-fill me-2"></i>
-                  Tambah Speaker / Tetamu Terus
+                  <i className="bi bi-person-plus-fill me-2"></i>
+                  Tambah Tetamu / Panel
                 </h3>
               </div>
               <form onSubmit={handleAddSpeaker}>
                 <div className="card-body">
                   <div className="mb-3">
+                    <label className="form-label small fw-semibold">Kategori</label>
+                    <select
+                      className="form-select form-select-sm"
+                      value={directSpeakerType}
+                      onChange={(e) => setDirectSpeakerType(e.target.value)}
+                    >
+                      <option value="PANEL">Panel / Moderator</option>
+                      <option value="GUEST">Tetamu Khas / VIP</option>
+                    </select>
+                  </div>
+
+                  <div className="mb-3">
                     <label className="form-label small fw-semibold">
-                      Nama Speaker / Tetamu <span className="text-danger">*</span>
+                      Nama Tetamu / Panel <span className="text-danger">*</span>
                     </label>
                     <input
                       type="text"
@@ -434,7 +460,7 @@ export default function SpeakersPanel({
                       className="form-control"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="cth: Penceramah Utama / VIP"
+                      placeholder="cth: Panel - TechTamu / VIP"
                     />
                   </div>
 
@@ -487,26 +513,28 @@ export default function SpeakersPanel({
                     ) : (
                       <i className="bi bi-plus-circle me-2"></i>
                     )}
-                    Tambah Speaker / Tetamu
+                    Tambah Tetamu / Panel
                   </button>
                 </div>
               </form>
             </div>
           </div>
 
-          {/* Speakers Directory */}
-          <div className="col-lg-8">
-            <div className="card card-info card-outline">
-              <div className="card-header">
+          {/* Separate Directories: 1) Tetamu & Panel Kehadiran, 2) Speaker & Topik Pembentangan */}
+          <div className="col-lg-8 d-flex flex-column gap-3">
+            {/* TABLE 1: TETAMU & PANEL KEHADIRAN */}
+            <div className="card card-info card-outline mb-0">
+              <div className="card-header d-flex align-items-center justify-content-between">
                 <h3 className="card-title mb-0">
-                  <i className="bi bi-person-badge-fill me-2"></i>
-                  Direktori Speaker &amp; Tetamu ({speakers.length})
+                  <i className="bi bi-people-fill me-2"></i>
+                  Direktori Tetamu &amp; Panel Kehadiran ({guestPanelList.length})
                 </h3>
+                <span className="badge text-bg-light border">Tidak Masuk Undian Topik</span>
               </div>
               <div className="card-body p-0">
-                {speakers.length === 0 ? (
-                  <div className="text-center py-5 text-body-secondary small">
-                    Tiada Speaker / Tetamu didaftarkan lagi.
+                {guestPanelList.length === 0 ? (
+                  <div className="text-center py-4 text-body-secondary small">
+                    Tiada Tetamu / Panel didaftarkan lagi.
                   </div>
                 ) : (
                   <div className="table-responsive">
@@ -515,86 +543,173 @@ export default function SpeakersPanel({
                         <tr>
                           <th className="ps-3">Gambar</th>
                           <th>Nama &amp; Jawatan</th>
-                          <th>Pembentangan</th>
+                          <th>Kategori</th>
                           <th>Ditambah Oleh</th>
                           <th className="text-end pe-3">Tindakan</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {paginatedSpeakers.map((sp) => {
-                          const hasPresentation = Boolean(
-                            sp.presentation_title ||
-                              sp.presentation_slide_url ||
-                              sp.presentation_video_url ||
-                              sp.poster_url
-                          );
-                          return (
-                            <tr key={sp.speaker_id}>
-                              <td className="ps-3">
-                                {sp.image_url ? (
-                                  <img
-                                    src={sp.image_url}
-                                    alt={sp.name}
-                                    className="rounded-circle border object-fit-cover"
-                                    style={{ width: 42, height: 42 }}
-                                  />
-                                ) : (
-                                  <span
-                                    className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold"
-                                    style={{ width: 42, height: 42 }}
-                                  >
-                                    {sp.name.charAt(0).toUpperCase()}
-                                  </span>
-                                )}
-                              </td>
-                              <td>
-                                <div className="fw-bold">{sp.name}</div>
-                                {sp.title && <div className="text-body-secondary">{sp.title}</div>}
-                              </td>
-                              <td>
-                                {hasPresentation ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedSpeaker(sp)}
-                                    className="btn btn-outline-info btn-sm py-0 px-2"
-                                  >
-                                    <i className="bi bi-easel me-1"></i>
-                                    Lihat Bahan
-                                  </button>
-                                ) : (
-                                  <span className="text-body-secondary">—</span>
-                                )}
-                              </td>
-                              <td className="text-body-secondary">{sp.created_by || '—'}</td>
-                              <td className="text-end pe-3">
-                                <button
-                                  type="button"
-                                  disabled={removingId === sp.speaker_id}
-                                  onClick={() => handleRemoveSpeaker(sp)}
-                                  className="btn btn-outline-danger btn-sm py-0 px-2"
+                        {paginatedGuests.map((sp) => (
+                          <tr key={sp.speaker_id}>
+                            <td className="ps-3">
+                              {sp.image_url ? (
+                                <img
+                                  src={sp.image_url}
+                                  alt={sp.name}
+                                  className="rounded-circle border object-fit-cover"
+                                  style={{ width: 40, height: 40 }}
+                                />
+                              ) : (
+                                <span
+                                  className="rounded-circle bg-info text-white d-inline-flex align-items-center justify-content-center fw-bold"
+                                  style={{ width: 40, height: 40 }}
                                 >
-                                  {removingId === sp.speaker_id ? (
-                                    <span className="spinner-border spinner-border-sm"></span>
-                                  ) : (
-                                    <>
-                                      <i className="bi bi-trash me-1"></i>Padam
-                                    </>
-                                  )}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                                  {sp.name.charAt(0).toUpperCase()}
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="fw-bold">{sp.name}</div>
+                              {sp.title && <div className="text-body-secondary">{sp.title}</div>}
+                            </td>
+                            <td>
+                              <span className="badge text-bg-light border">
+                                {sp.speaker_type === 'PANEL' ? 'PANEL' : 'TETAMU'}
+                              </span>
+                            </td>
+                            <td className="text-body-secondary">{sp.created_by || '—'}</td>
+                            <td className="text-end pe-3">
+                              <button
+                                type="button"
+                                disabled={removingId === sp.speaker_id}
+                                onClick={() => handleRemoveSpeaker(sp)}
+                                className="btn btn-outline-danger btn-sm py-0 px-2"
+                              >
+                                {removingId === sp.speaker_id ? (
+                                  <span className="spinner-border spinner-border-sm"></span>
+                                ) : (
+                                  <>
+                                    <i className="bi bi-trash me-1"></i>Padam
+                                  </>
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
                 )}
               </div>
               <PaginationBar
-                currentPage={safeSpeakersPage}
-                totalItems={speakers.length}
+                currentPage={safeGuestPage}
+                totalItems={guestPanelList.length}
                 pageSize={SPEAKERS_PAGE_SIZE}
-                onPageChange={setSpeakersPage}
+                onPageChange={setGuestPage}
+              />
+            </div>
+
+            {/* TABLE 2: SPEAKER & TOPIK PEMBENTANGAN */}
+            <div className="card card-primary card-outline mb-0">
+              <div className="card-header d-flex align-items-center justify-content-between">
+                <h3 className="card-title mb-0">
+                  <i className="bi bi-easel-fill me-2"></i>
+                  Direktori Speaker &amp; Topik Pembentangan ({topicSpeakersList.length})
+                </h3>
+                <span className="badge text-bg-primary">Pautan Undian Topik</span>
+              </div>
+              <div className="card-body p-0">
+                {topicSpeakersList.length === 0 ? (
+                  <div className="text-center py-4 text-body-secondary small">
+                    Tiada Speaker dengan topik pembentangan didaftarkan lagi.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-hover table-striped align-middle mb-0 small">
+                      <thead className="table-light">
+                        <tr>
+                          <th className="ps-3">Gambar</th>
+                          <th>Nama &amp; Jawatan</th>
+                          <th>Topik Pembentangan</th>
+                          <th>Jenis</th>
+                          <th>Bahan</th>
+                          <th className="text-end pe-3">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedTopicSpeakers.map((sp) => (
+                          <tr key={sp.speaker_id}>
+                            <td className="ps-3">
+                              {sp.image_url ? (
+                                <img
+                                  src={sp.image_url}
+                                  alt={sp.name}
+                                  className="rounded-circle border object-fit-cover"
+                                  style={{ width: 40, height: 40 }}
+                                />
+                              ) : (
+                                <span
+                                  className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold"
+                                  style={{ width: 40, height: 40 }}
+                                >
+                                  {sp.name.charAt(0).toUpperCase()}
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="fw-bold">{sp.name}</div>
+                              {sp.title && <div className="text-body-secondary">{sp.title}</div>}
+                            </td>
+                            <td style={{ maxWidth: 220 }}>
+                              <div className="fw-semibold text-truncate">{sp.presentation_title}</div>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  sp.topic_type === 'KHAS' ? 'text-bg-warning' : 'text-bg-primary'
+                                }`}
+                              >
+                                {sp.topic_type === 'KHAS' ? 'KHAS' : 'VOTE'}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedSpeaker(sp)}
+                                className="btn btn-outline-info btn-sm py-0 px-2"
+                              >
+                                <i className="bi bi-easel me-1"></i>
+                                Lihat Bahan
+                              </button>
+                            </td>
+                            <td className="text-end pe-3">
+                              <button
+                                type="button"
+                                disabled={removingId === sp.speaker_id}
+                                onClick={() => handleRemoveSpeaker(sp)}
+                                className="btn btn-outline-danger btn-sm py-0 px-2"
+                              >
+                                {removingId === sp.speaker_id ? (
+                                  <span className="spinner-border spinner-border-sm"></span>
+                                ) : (
+                                  <>
+                                    <i className="bi bi-trash me-1"></i>Padam
+                                  </>
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <PaginationBar
+                currentPage={safeTopicPage}
+                totalItems={topicSpeakersList.length}
+                pageSize={SPEAKERS_PAGE_SIZE}
+                onPageChange={setTopicPage}
               />
             </div>
           </div>

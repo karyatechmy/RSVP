@@ -1312,6 +1312,10 @@ function handleAdminAddSpeaker_(ss, body) {
   var speakerId = (rawSlug || 'speaker') + '-' + Utilities.getUuid().slice(0, 6);
   var nowIso = new Date().toISOString();
 
+  var speakerType = String(payload.speaker_type || (payload.presentation_title ? 'SPEAKER' : 'GUEST')).trim().toUpperCase();
+  var defaultTopicType = payload.presentation_title ? 'VOTE' : 'KHAS';
+  var reqTopicType = String(payload.topic_type || defaultTopicType).trim().toUpperCase();
+
   var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
   var headers = sheet.getDataRange().getValues()[0];
   var obj = {
@@ -1320,10 +1324,8 @@ function handleAdminAddSpeaker_(ss, body) {
     title: title,
     bio: bio,
     image_url: imageUrl,
-    speaker_type: String(payload.speaker_type || 'SPEAKER').toUpperCase(),
-    topic_type: VALID_TOPIC_TYPES.indexOf(String(payload.topic_type || 'VOTE').toUpperCase()) !== -1
-      ? String(payload.topic_type || 'VOTE').toUpperCase()
-      : 'VOTE',
+    speaker_type: speakerType,
+    topic_type: VALID_TOPIC_TYPES.indexOf(reqTopicType) !== -1 ? reqTopicType : defaultTopicType,
     presentation_title: String(payload.presentation_title || '').trim(),
     presentation_description: String(payload.presentation_description || '').trim(),
     presentation_slide_url: String(payload.presentation_slide_url || '').trim(),
@@ -1824,12 +1826,8 @@ function resolvePublicEventSpeakers_(raw, speakersMap, approvalMap) {
   for (var i = 0; i < list.length; i++) {
     var sp = list[i];
     var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
-    if (topicType === 'KHAS') {
-      result.push(sp);
-      continue;
-    }
-    var isTopicCandidate = sp.speaker_type === 'SPEAKER' || Boolean(sp.presentation_title);
-    if (!isTopicCandidate) {
+    var hasTopic = Boolean(String(sp.presentation_title || '').trim());
+    if (!hasTopic || topicType === 'KHAS') {
       result.push(sp);
       continue;
     }
@@ -2803,7 +2801,7 @@ function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
 
   for (var j = 0; j < speakersList.length; j++) {
     var sp = speakersList[j];
-    if (sp.speaker_type !== 'SPEAKER' && !sp.presentation_title) {
+    if (!String(sp.presentation_title || '').trim()) {
       continue;
     }
     var meta = approvalMap[sp.speaker_id] || {
