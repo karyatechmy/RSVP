@@ -17,6 +17,7 @@ import UserParticipationPanel from '../components/UserParticipationPanel';
 import SpeakersPanel from '../components/SpeakersPanel';
 import TopicVotingPanel from '../components/TopicVotingPanel';
 import EventQrModal from '../components/EventQrModal';
+import ApiGuidePanel from '../components/ApiGuidePanel';
 
 const SESSION_KEY = 'rsvp_admin_token';
 
@@ -134,7 +135,7 @@ export default function AdminPage() {
       if (role === 'PANEL' || role === 'COMMITTEE') {
         setActiveTab('topics');
       } else if (role !== 'SUPER_ADMIN') {
-        setActiveTab((prev) => (prev === 'admins' || prev === 'users' ? 'dashboard' : prev));
+        setActiveTab((prev) => (prev === 'admins' || prev === 'users' || prev === 'api' ? 'dashboard' : prev));
       }
     } catch (err) {
       setError(err.message || 'Pengesahan gagal.');
@@ -328,7 +329,9 @@ export default function AdminPage() {
             ? 'Speaker & Jemputan'
             : activeTab === 'topics'
               ? 'Undian Topik'
-              : 'Pengurusan Admin';
+              : activeTab === 'api'
+                ? 'API & Panduan Eksport'
+                : 'Pengurusan Admin';
 
   return (
     <div
@@ -524,6 +527,18 @@ export default function AdminPage() {
                             {admins.filter((a) => a.role === 'ADMIN').length}
                           </span>
                         </p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('api')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'api' ? 'active' : ''
+                          }`}
+                      >
+                        <i className="nav-icon bi bi-key"></i>
+                        <p>API &amp; Panduan</p>
                       </button>
                     </li>
                   </>
@@ -985,6 +1000,11 @@ export default function AdminPage() {
                   currentAdminEmail={adminUser?.email}
                   onAdminsUpdated={(updatedAdmins) => setAdmins(updatedAdmins)}
                 />
+              )}
+
+              {/* TAB 7: SUPER_ADMIN API KEY & GUIDE */}
+              {activeTab === 'api' && isSuperAdmin && (
+                <ApiGuidePanel idToken={idToken} />
               )}
             </div>
           </div>

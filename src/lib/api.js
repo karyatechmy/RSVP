@@ -166,6 +166,18 @@ export function adminSyncRsvpUsers(idToken) {
   return postAction('adminSyncRsvpUsers', { idToken });
 }
 
+export function adminGetExportApiKeys(idToken) {
+  return postAction('adminGetExportApiKeys', { idToken });
+}
+
+export function adminGenerateExportApiKey(idToken) {
+  return postAction('adminGenerateExportApiKey', { idToken });
+}
+
+export function adminRevokeExportApiKey(idToken, keyHash) {
+  return postAction('adminRevokeExportApiKey', { idToken, keyHash });
+}
+
 export function userCheckinEvent(idToken, eventId) {
   return postAction('userCheckinEvent', { idToken, eventId });
 }

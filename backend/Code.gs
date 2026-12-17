@@ -215,6 +215,10 @@ function doGet(e) {
       return jsonResponse_(handleApiPublicProfile_(ss, userId), cb);
     }
 
+    if (action === 'publicRsvp' || action === 'apiPublicRsvp') {
+      return jsonResponse_(handlePublicRsvpExport_(ss, params), cb);
+    }
+
     if (action === 'getSpeakerInvite') {
       var inviteToken = (params.token || '').trim();
       if (!inviteToken) {
@@ -368,6 +372,19 @@ function doPost(e) {
       case 'adminSyncRsvpUsers':
         return jsonResponse_(withLock_(function () {
           return handleAdminSyncRsvpUsers_(ss, body);
+        }));
+
+      case 'adminGetExportApiKeys':
+        return jsonResponse_(handleAdminGetExportApiKeys_(ss, body));
+
+      case 'adminGenerateExportApiKey':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminGenerateExportApiKey_(ss, body);
+        }));
+
+      case 'adminRevokeExportApiKey':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminRevokeExportApiKey_(ss, body);
         }));
 
       default:
@@ -542,6 +559,303 @@ function handleApiPublicProfile_(ss, userId) {
     }
   }
   return { ok: false, error: 'Profile not found' };
+}
+
+function constantTimeEquals_(a, b) {
+  var strA = String(a || '');
+  var strB = String(b || '');
+  var len = Math.max(strA.length, strB.length);
+  var diff = strA.length ^ strB.length;
+  for (var i = 0; i < len; i++) {
+    var ca = i < strA.length ? strA.charCodeAt(i) : 0;
+    var cb = i < strB.length ? strB.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0 && strA.length > 0;
+}
+
+function sha256ShortHex_(input) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input || ''));
+  return digest
+    .map(function (b) {
+      return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+    })
+    .join('')
+    .slice(0, 16);
+}
+
+function getSheetByGid_(ss, gidNum) {
+  if (!ss) return null;
+  var sheets = ss.getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].getSheetId() === gidNum) {
+      return sheets[i];
+    }
+  }
+  return null;
+}
+
+function handlePublicRsvpExport_(ss, params) {
+  var rawKeys = PropertiesService.getScriptProperties().getProperty('RSVP_EXPORT_API_KEYS') || '';
+  var validKeys = rawKeys
+    .split(',')
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
+
+  var providedKey = String(params.api_key || params.apiKey || '').trim();
+  var keyValid = false;
+  for (var k = 0; k < validKeys.length; k++) {
+    if (constantTimeEquals_(providedKey, validKeys[k])) {
+      keyValid = true;
+    }
+  }
+
+  if (!keyValid) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Unauthorized: API key tiada atau tidak sah.',
+    };
+  }
+
+  // Enforce per-key rate limit: max 1 request per hour (3600s) and max 24 requests per day
+  var keyHash = sha256ShortHex_(providedKey);
+  var nowMs = Date.now();
+  var rateInfo = withLock_(function () {
+    var cache = CacheService.getScriptCache();
+    var lastKey = 'rsvp_exp_last_' + keyHash;
+    var dayStr = Utilities.formatDate(new Date(nowMs), 'Asia/Kuala_Lumpur', 'yyyy-MM-dd');
+    var dayKey = 'rsvp_exp_day_' + dayStr + '_' + keyHash;
+
+    var lastMs = Number(cache.get(lastKey) || 0);
+    if (lastMs > 0 && nowMs - lastMs < 3600000) {
+      var retrySec = Math.ceil((3600000 - (nowMs - lastMs)) / 1000);
+      return {
+        allowed: false,
+        status: 429,
+        retryAfter: retrySec,
+        nextAllowedAt: new Date(lastMs + 3600000).toISOString(),
+        error: 'Had kadar dicapai: maksimum 1 request setiap 1 jam bagi setiap API key. Sila simpan JSON di storan anda.',
+      };
+    }
+
+    var dayCount = Number(cache.get(dayKey) || 0);
+    if (dayCount >= 24) {
+      return {
+        allowed: false,
+        status: 429,
+        retryAfter: 3600,
+        nextAllowedAt: '',
+        error: 'Had harian dicapai: maksimum 24 request sehari bagi setiap API key.',
+      };
+    }
+
+    cache.put(lastKey, String(nowMs), 3600);
+    cache.put(dayKey, String(dayCount + 1), 86400);
+    return {
+      allowed: true,
+      remainingToday: Math.max(0, 24 - (dayCount + 1)),
+      nextAllowedAt: new Date(nowMs + 3600000).toISOString(),
+    };
+  });
+
+  if (!rateInfo.allowed) {
+    return {
+      ok: false,
+      status: rateInfo.status,
+      error: rateInfo.error,
+      retry_after_seconds: rateInfo.retryAfter,
+      next_allowed_at: rateInfo.nextAllowedAt,
+    };
+  }
+
+  var eventFilter = String(params.eventId || '').trim();
+  var cache = CacheService.getScriptCache();
+  var exportCacheKey = 'public_rsvp_export_v1_' + (eventFilter || 'all').slice(0, 80);
+  var cachedPayload = cache.get(exportCacheKey);
+  var payloadData = null;
+
+  if (cachedPayload) {
+    try {
+      payloadData = JSON.parse(cachedPayload);
+    } catch (e) {
+      payloadData = null;
+    }
+  }
+
+  if (!payloadData) {
+    var TARGET_SHEET_ID = '1zUtdqkKne6FON_G8LiKFlNcvHtfQJfAHMFu5YhdaX3g';
+    var TARGET_GID = 1110932637;
+
+    var targetSheet = getSheetByGid_(ss, TARGET_GID);
+    var targetSs = ss;
+    if (!targetSheet && ss.getId() !== TARGET_SHEET_ID) {
+      try {
+        targetSs = SpreadsheetApp.openById(TARGET_SHEET_ID);
+        targetSheet = getSheetByGid_(targetSs, TARGET_GID);
+      } catch (e) {}
+    }
+    if (!targetSheet) {
+      targetSheet = ss.getSheetByName(SHEET_NAMES.RSVPS);
+      targetSs = ss;
+    }
+
+    var orgByEmail = {};
+    try {
+      var userRows = getSheetObjects_(targetSs, SHEET_NAMES.USERS);
+      for (var u = 0; u < userRows.length; u++) {
+        var uEmail = String(userRows[u].email || '').trim().toLowerCase();
+        var uOrg = String(userRows[u].organization || '').trim();
+        if (uEmail && uOrg) {
+          orgByEmail[uEmail] = uOrg;
+        }
+      }
+    } catch (e) {}
+
+    var attendees = [];
+    var confirmed = 0;
+    var maybe = 0;
+    var notGoing = 0;
+
+    if (targetSheet && targetSheet.getLastRow() >= 2) {
+      var values = targetSheet.getDataRange().getValues();
+      var headers = values[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      var colIdx = indexMap_(headers);
+
+      for (var r = 1; r < values.length; r++) {
+        var row = values[r];
+        var evId = colIdx.event_id !== undefined ? String(row[colIdx.event_id] || '').trim() : '';
+        if (eventFilter && evId !== eventFilter) continue;
+
+        var rawName = colIdx.attendee_name !== undefined ? String(row[colIdx.attendee_name] || '').trim() : '';
+        var rawEmail = colIdx.attendee_email !== undefined ? String(row[colIdx.attendee_email] || '').trim().toLowerCase() : '';
+        var rawOrg = colIdx.organization !== undefined ? String(row[colIdx.organization] || '').trim() : '';
+        var rawStatus = colIdx.rsvp_status !== undefined ? String(row[colIdx.rsvp_status] || '').trim().toUpperCase() : '';
+        var rawUpdated = colIdx.updated_at !== undefined ? String(row[colIdx.updated_at] || '').trim() : '';
+
+        if (!rawName && !rawStatus) continue;
+
+        if (rawStatus === 'GOING') confirmed++;
+        else if (rawStatus === 'MAYBE') maybe++;
+        else if (rawStatus === 'NOT_GOING') notGoing++;
+
+        // Strict public whitelist: NO email, NO phone, NO notes, NO IC
+        attendees.push({
+          event_id: evId,
+          attendee_name: rawName,
+          organization: rawOrg || orgByEmail[rawEmail] || '',
+          rsvp_status: rawStatus,
+          updated_at: rawUpdated,
+        });
+      }
+    }
+
+    payloadData = {
+      updated_at: new Date(nowMs).toISOString(),
+      summary: {
+        total: attendees.length,
+        confirmed: confirmed,
+        maybe: maybe,
+        not_going: notGoing,
+      },
+      attendees: attendees,
+    };
+
+    try {
+      cache.put(exportCacheKey, JSON.stringify(payloadData), 300);
+    } catch (e) {}
+  }
+
+  return {
+    ok: true,
+    updated_at: payloadData.updated_at,
+    summary: payloadData.summary,
+    rate_limit: {
+      limit_per_day: 24,
+      min_interval_seconds: 3600,
+      remaining_today: rateInfo.remainingToday,
+      next_allowed_at: rateInfo.nextAllowedAt,
+    },
+    attendees: payloadData.attendees,
+  };
+}
+
+function getExportApiKeyList_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('RSVP_EXPORT_API_KEYS') || '';
+  return raw
+    .split(',')
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
+}
+
+function maskExportApiKey_(key) {
+  var s = String(key || '');
+  if (s.length <= 10) {
+    return s.slice(0, 3) + '••••' + s.slice(-2);
+  }
+  return s.slice(0, 9) + '••••••••' + s.slice(-4);
+}
+
+function buildMaskedExportKeys_(keys) {
+  return keys.map(function (k) {
+    return {
+      key_hash: sha256ShortHex_(k),
+      masked_key: maskExportApiKey_(k),
+    };
+  });
+}
+
+function handleAdminGetExportApiKeys_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  return {
+    ok: true,
+    keys: buildMaskedExportKeys_(getExportApiKeyList_()),
+  };
+}
+
+function handleAdminGenerateExportApiKey_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var keys = getExportApiKeyList_();
+  var rawKey = 'rsvp_exp_' + Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+  keys.push(rawKey);
+  PropertiesService.getScriptProperties().setProperty('RSVP_EXPORT_API_KEYS', keys.join(','));
+  return {
+    ok: true,
+    rawKey: rawKey,
+    keys: buildMaskedExportKeys_(keys),
+  };
+}
+
+function handleAdminRevokeExportApiKey_(ss, body) {
+  requireSuperAdmin_(ss, body.idToken);
+  var targetHash = String(body.keyHash || '').trim();
+  if (!targetHash) {
+    return { ok: false, error: 'keyHash diperlukan.' };
+  }
+  var keys = getExportApiKeyList_();
+  var nextKeys = [];
+  var removed = false;
+  for (var i = 0; i < keys.length; i++) {
+    if (!removed && sha256ShortHex_(keys[i]) === targetHash) {
+      removed = true;
+      continue;
+    }
+    nextKeys.push(keys[i]);
+  }
+  if (!removed) {
+    return { ok: false, error: 'API Key tidak dijumpai.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('RSVP_EXPORT_API_KEYS', nextKeys.join(','));
+  return {
+    ok: true,
+    keys: buildMaskedExportKeys_(nextKeys),
+  };
 }
 
 function handleGetEvent_(ss, eventId) {
