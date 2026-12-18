@@ -1,5 +1,5 @@
 import 'admin-lte/dist/css/adminlte.min.css';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   adminCreateEvent,
@@ -9,18 +9,20 @@ import {
 } from '../lib/api';
 import { buildPublicEventUrl, formatEventSchedule } from '../lib/calendar';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import CreateEventModal from '../components/CreateEventModal';
-import AttendeeListModal from '../components/AttendeeListModal';
-import AnalyticsCharts from '../components/AnalyticsCharts';
-import AdminManagementPanel from '../components/AdminManagementPanel';
-import UserParticipationPanel from '../components/UserParticipationPanel';
-import SpeakersPanel from '../components/SpeakersPanel';
-import TopicVotingPanel from '../components/TopicVotingPanel';
-import EventQrModal from '../components/EventQrModal';
-import ApiGuidePanel from '../components/ApiGuidePanel';
 import Icon from '../components/Icon';
 
+const CreateEventModal = lazy(() => import('../components/CreateEventModal'));
+const AttendeeListModal = lazy(() => import('../components/AttendeeListModal'));
+const AnalyticsCharts = lazy(() => import('../components/AnalyticsCharts'));
+const AdminManagementPanel = lazy(() => import('../components/AdminManagementPanel'));
+const UserParticipationPanel = lazy(() => import('../components/UserParticipationPanel'));
+const SpeakersPanel = lazy(() => import('../components/SpeakersPanel'));
+const TopicVotingPanel = lazy(() => import('../components/TopicVotingPanel'));
+const EventQrModal = lazy(() => import('../components/EventQrModal'));
+const ApiGuidePanel = lazy(() => import('../components/ApiGuidePanel'));
+
 const SESSION_KEY = 'rsvp_admin_token';
+const ADMIN_DASHBOARD_CACHE_KEY = 'rsvp_admin_dashboard_v1';
 
 function buildFallbackAnalytics(events) {
   let totalGoing = 0;
@@ -104,40 +106,67 @@ export default function AdminPage() {
   const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
   const isCommittee = adminUser?.role === 'PANEL' || adminUser?.role === 'COMMITTEE';
 
-  const loadDashboard = useCallback(async (token) => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await adminGetDashboard(token);
-      const role = String(res.admin?.role || 'ADMIN').toUpperCase();
-      const email = String(res.admin?.email || '').toLowerCase();
-      const hasNewBackend = Boolean(res.analytics);
+  const applyDashboardPayload = useCallback((res, isInitialHydration = false) => {
+    const role = String(res.admin?.role || 'ADMIN').toUpperCase();
+    const email = String(res.admin?.email || '').toLowerCase();
+    const hasNewBackend = Boolean(res.analytics);
 
-      let visibleEvents = res.events || [];
-      if (!hasNewBackend && role !== 'SUPER_ADMIN') {
-        visibleEvents = visibleEvents.filter(
-          (ev) => String(ev.created_by || '').trim().toLowerCase() === email
-        );
-      }
+    let visibleEvents = res.events || [];
+    if (!hasNewBackend && role !== 'SUPER_ADMIN') {
+      visibleEvents = visibleEvents.filter(
+        (ev) => String(ev.created_by || '').trim().toLowerCase() === email
+      );
+    }
 
-      setAdminUser({ ...res.admin, role, email });
-      setEvents(visibleEvents);
-      setAnalytics(res.analytics || buildFallbackAnalytics(visibleEvents));
-      setAdmins(res.admins || []);
-      setUsers(res.users || []);
-      setSpeakers(res.speakers || []);
-      setSpeakerInvites(res.speakerInvites || []);
-      setTopics(res.topics || []);
-      setSpecialQRs(res.specialQRs || []);
-      setSpreadsheetUrl(res.spreadsheetUrl || '');
-      setWasaplaConfigured(Boolean(res.wasaplaConfigured));
-      setBackendOutdated(!hasNewBackend);
+    setAdminUser({ ...res.admin, role, email });
+    setEvents(visibleEvents);
+    setAnalytics(res.analytics || buildFallbackAnalytics(visibleEvents));
+    setAdmins(res.admins || []);
+    setUsers(res.users || []);
+    setSpeakers(res.speakers || []);
+    setSpeakerInvites(res.speakerInvites || []);
+    setTopics(res.topics || []);
+    setSpecialQRs(res.specialQRs || []);
+    setSpreadsheetUrl(res.spreadsheetUrl || '');
+    setWasaplaConfigured(Boolean(res.wasaplaConfigured));
+    setBackendOutdated(!hasNewBackend);
+    if (isInitialHydration) {
       if (role === 'PANEL' || role === 'COMMITTEE') {
         setActiveTab('topics');
       } else if (role !== 'SUPER_ADMIN') {
         setActiveTab((prev) => (prev === 'admins' || prev === 'users' || prev === 'api' ? 'dashboard' : prev));
       }
+    }
+  }, []);
+
+  const loadDashboard = useCallback(async (token) => {
+    if (!token) return;
+    let hasCached = false;
+    try {
+      const raw = sessionStorage.getItem(ADMIN_DASHBOARD_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached?.tokenPrefix === token.slice(-16) && cached?.payload?.admin) {
+          applyDashboardPayload(cached.payload, true);
+          hasCached = true;
+        }
+      }
+    } catch {}
+
+    if (!hasCached) setLoading(true);
+    setError('');
+    try {
+      const res = await adminGetDashboard(token);
+      applyDashboardPayload(res, !hasCached);
+      try {
+        sessionStorage.setItem(
+          ADMIN_DASHBOARD_CACHE_KEY,
+          JSON.stringify({
+            tokenPrefix: token.slice(-16),
+            payload: res,
+          })
+        );
+      } catch {}
     } catch (err) {
       setError(err.message || 'Pengesahan gagal.');
       setAdminUser(null);
@@ -150,11 +179,12 @@ export default function AdminPage() {
       setTopics([]);
       setSpecialQRs([]);
       sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_DASHBOARD_CACHE_KEY);
       setIdToken('');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyDashboardPayload]);
 
   useEffect(() => {
     if (idToken) {
@@ -169,6 +199,7 @@ export default function AdminPage() {
 
   function handleLogout() {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(ADMIN_DASHBOARD_CACHE_KEY);
     setIdToken('');
     setAdminUser(null);
     setEvents([]);
@@ -698,7 +729,16 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <AnalyticsCharts analytics={analytics} />
+                  <Suspense
+                    fallback={
+                      <div className="card shadow-sm p-4 text-center small text-body-secondary">
+                        <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        Memuatkan carta analitik...
+                      </div>
+                    }
+                  >
+                    <AnalyticsCharts analytics={analytics} />
+                  </Suspense>
                 </div>
               )}
 
@@ -962,50 +1002,60 @@ export default function AdminPage() {
 
               {/* TAB 3: SUPER_ADMIN USER MULTI-EVENT PARTICIPATION */}
               {activeTab === 'users' && isSuperAdmin && (
-                <UserParticipationPanel
-                  idToken={idToken}
-                  users={users}
-                  analytics={analytics}
-                  onUsersUpdated={(updated) => setUsers(updated)}
-                />
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <UserParticipationPanel
+                    idToken={idToken}
+                    users={users}
+                    analytics={analytics}
+                    onUsersUpdated={(updated) => setUsers(updated)}
+                  />
+                </Suspense>
               )}
 
               {/* TAB 4: SPEAKERS & DYNAMIC INVITE LINKS */}
               {activeTab === 'speakers' && (
-                <SpeakersPanel
-                  idToken={idToken}
-                  isSuperAdmin={isSuperAdmin}
-                  events={events}
-                  speakers={speakers}
-                  invites={speakerInvites}
-                  onSpeakersUpdated={(updated) => setSpeakers(updated)}
-                  onInvitesUpdated={(updated) => setSpeakerInvites(updated)}
-                />
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <SpeakersPanel
+                    idToken={idToken}
+                    isSuperAdmin={isSuperAdmin}
+                    events={events}
+                    speakers={speakers}
+                    invites={speakerInvites}
+                    onSpeakersUpdated={(updated) => setSpeakers(updated)}
+                    onInvitesUpdated={(updated) => setSpeakerInvites(updated)}
+                  />
+                </Suspense>
               )}
 
               {/* TAB 5: TOPIC VOTING (PANEL + COMMITTEE + ADMIN + SUPER_ADMIN) */}
               {activeTab === 'topics' && (
-                <TopicVotingPanel
-                  idToken={idToken}
-                  isCommittee={isCommittee}
-                  topics={topics}
-                  onTopicsUpdated={(updated) => setTopics(updated)}
-                />
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <TopicVotingPanel
+                    idToken={idToken}
+                    isCommittee={isCommittee}
+                    topics={topics}
+                    onTopicsUpdated={(updated) => setTopics(updated)}
+                  />
+                </Suspense>
               )}
 
               {/* TAB 6: SUPER_ADMIN ADMIN MANAGEMENT */}
               {activeTab === 'admins' && isSuperAdmin && (
-                <AdminManagementPanel
-                  idToken={idToken}
-                  admins={admins}
-                  currentAdminEmail={adminUser?.email}
-                  onAdminsUpdated={(updatedAdmins) => setAdmins(updatedAdmins)}
-                />
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <AdminManagementPanel
+                    idToken={idToken}
+                    admins={admins}
+                    currentAdminEmail={adminUser?.email}
+                    onAdminsUpdated={(updatedAdmins) => setAdmins(updatedAdmins)}
+                  />
+                </Suspense>
               )}
 
               {/* TAB 7: SUPER_ADMIN API KEY & GUIDE */}
               {activeTab === 'api' && isSuperAdmin && (
-                <ApiGuidePanel idToken={idToken} />
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <ApiGuidePanel idToken={idToken} />
+                </Suspense>
               )}
             </div>
           </div>
@@ -1028,44 +1078,46 @@ export default function AdminPage() {
         ></div>
       </div>
 
-      {showCreateModal && (
-        <CreateEventModal
-          speakers={speakers}
-          onClose={() => setShowCreateModal(false)}
-          onCreate={handleCreateEvent}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showCreateModal && (
+          <CreateEventModal
+            speakers={speakers}
+            onClose={() => setShowCreateModal(false)}
+            onCreate={handleCreateEvent}
+          />
+        )}
 
-      {editingEvent && (
-        <CreateEventModal
-          speakers={speakers}
-          initialEvent={editingEvent}
-          onClose={() => setEditingEvent(null)}
-          onCreate={handleSaveEditedEvent}
-        />
-      )}
+        {editingEvent && (
+          <CreateEventModal
+            speakers={speakers}
+            initialEvent={editingEvent}
+            onClose={() => setEditingEvent(null)}
+            onCreate={handleSaveEditedEvent}
+          />
+        )}
 
-      {selectedEventForRsvps && (
-        <AttendeeListModal
-          idToken={idToken}
-          event={selectedEventForRsvps}
-          rsvps={rsvps}
-          loading={loadingRsvps}
-          wasaplaConfigured={wasaplaConfigured}
-          onRsvpsUpdated={setRsvps}
-          onClose={() => setSelectedEventForRsvps(null)}
-        />
-      )}
+        {selectedEventForRsvps && (
+          <AttendeeListModal
+            idToken={idToken}
+            event={selectedEventForRsvps}
+            rsvps={rsvps}
+            loading={loadingRsvps}
+            wasaplaConfigured={wasaplaConfigured}
+            onRsvpsUpdated={setRsvps}
+            onClose={() => setSelectedEventForRsvps(null)}
+          />
+        )}
 
-      {selectedEventForQr && (
-        <EventQrModal
-          idToken={idToken}
-          event={selectedEventForQr}
-          specialQRs={specialQRs}
-          onQRsUpdated={(updated) => setSpecialQRs(updated)}
-          onClose={() => setSelectedEventForQr(null)}
-        />
-      )}
+        {selectedEventForQr && (
+          <EventQrModal
+            idToken={idToken}
+            event={selectedEventForQr}
+            specialQRs={specialQRs}
+            onQRsUpdated={(updated) => setSpecialQRs(updated)}
+            onClose={() => setSelectedEventForQr(null)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

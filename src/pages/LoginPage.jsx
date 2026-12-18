@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import QRCode from 'qrcode';
 import { userGetPoints, userUpdateProfile, userVoteTopic } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import QrCameraScanner from '../components/QrCameraScanner';
-import TopicVotingPanel from '../components/TopicVotingPanel';
 import { USER_SESSION_KEY } from '../lib/config';
 import Icon from '../components/Icon';
+
+const QrCameraScanner = lazy(() => import('../components/QrCameraScanner'));
+const TopicVotingPanel = lazy(() => import('../components/TopicVotingPanel'));
+const USER_PROFILE_CACHE_KEY = 'rsvp_user_profile_v1';
 
 function escapeVCard(val) {
   return String(val || '')
@@ -57,33 +58,66 @@ export default function LoginPage() {
   const [voterTopics, setVoterTopics] = useState([]);
   const navigate = useNavigate();
 
+  const applyUserPayload = useCallback((res) => {
+    setUser(res.user);
+    setProfName(res.user?.name || '');
+    setProfPhone(res.user?.phone || '');
+    setProfOrg(res.user?.organization || '');
+    setProfTitle(res.user?.job_title || '');
+    setProfBio(res.user?.bio || '');
+    setTotalPoints(res.totalPoints || 0);
+    setTransactions(res.transactions || []);
+    setIsVoter(Boolean(res.isVoter));
+    setVoterRole(res.voterRole || '');
+    setVoterTopics(res.topics || []);
+  }, []);
+
   const loadUserPoints = useCallback(async (token) => {
     if (!token) return;
-    setLoading(true);
+    let hasCached = false;
+    try {
+      const raw = sessionStorage.getItem(USER_PROFILE_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached?.tokenPrefix === token.slice(-16) && cached?.payload?.user) {
+          applyUserPayload(cached.payload);
+          hasCached = true;
+        }
+      }
+    } catch {}
+
+    if (!hasCached) setLoading(true);
     setError('');
     try {
       const res = await userGetPoints(token);
-      setUser(res.user);
-      setProfName(res.user?.name || '');
-      setProfPhone(res.user?.phone || '');
-      setProfOrg(res.user?.organization || '');
-      setProfTitle(res.user?.job_title || '');
-      setProfBio(res.user?.bio || '');
-      setTotalPoints(res.totalPoints || 0);
-      setTransactions(res.transactions || []);
-      setIsVoter(Boolean(res.isVoter));
-      setVoterRole(res.voterRole || '');
-      setVoterTopics(res.topics || []);
+      applyUserPayload(res);
+      try {
+        sessionStorage.setItem(
+          USER_PROFILE_CACHE_KEY,
+          JSON.stringify({
+            tokenPrefix: token.slice(-16),
+            payload: {
+              user: res.user,
+              totalPoints: res.totalPoints || 0,
+              transactions: res.transactions || [],
+              isVoter: Boolean(res.isVoter),
+              voterRole: res.voterRole || '',
+              topics: res.topics || [],
+            },
+          })
+        );
+      } catch {}
     } catch (err) {
       setError(err.message || 'Sesi log masuk tamat. Sila log masuk semula.');
       sessionStorage.removeItem(USER_SESSION_KEY);
+      sessionStorage.removeItem(USER_PROFILE_CACHE_KEY);
       window.dispatchEvent(new Event('rsvp-auth-changed'));
       setIdToken('');
       setUser(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyUserPayload]);
 
   useEffect(() => {
     if (idToken) {
@@ -96,10 +130,19 @@ export default function LoginPage() {
       setContactQrDataUrl('');
       return;
     }
+    let active = true;
     const vcard = buildVCardString(user);
-    QRCode.toDataURL(vcard, { width: 280, margin: 2 })
-      .then((url) => setContactQrDataUrl(url))
-      .catch(() => setContactQrDataUrl(''));
+    import('qrcode')
+      .then(({ default: QRCode }) => QRCode.toDataURL(vcard, { width: 280, margin: 2 }))
+      .then((url) => {
+        if (active) setContactQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setContactQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
   }, [showContactQr, user]);
 
   useEffect(() => {
@@ -125,6 +168,7 @@ export default function LoginPage() {
 
   function handleLogout() {
     sessionStorage.removeItem(USER_SESSION_KEY);
+    sessionStorage.removeItem(USER_PROFILE_CACHE_KEY);
     window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken('');
     setUser(null);
@@ -503,10 +547,19 @@ export default function LoginPage() {
                 </div>
                 <div className="card-body">
                   {scanning ? (
-                    <QrCameraScanner
-                      onScan={handleCameraScan}
-                      onClose={() => setScanning(false)}
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="text-center py-3 small text-body-secondary">
+                          <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                          Membuka pengimbas kamera...
+                        </div>
+                      }
+                    >
+                      <QrCameraScanner
+                        onScan={handleCameraScan}
+                        onClose={() => setScanning(false)}
+                      />
+                    </Suspense>
                   ) : (
                     <button
                       type="button"
@@ -607,13 +660,22 @@ export default function LoginPage() {
                 <span className="badge text-bg-info">Akses Pengundi</span>
               </div>
               <div className="card-body">
-                <TopicVotingPanel
-                  idToken={idToken}
-                  isCommittee={true}
-                  topics={voterTopics}
-                  onTopicsUpdated={setVoterTopics}
-                  onVoteTopic={userVoteTopic}
-                />
+                <Suspense
+                  fallback={
+                    <div className="text-center py-3 small text-body-secondary">
+                      <div className="spinner-border spinner-border-sm text-info me-2" role="status"></div>
+                      Memuatkan panel undian...
+                    </div>
+                  }
+                >
+                  <TopicVotingPanel
+                    idToken={idToken}
+                    isCommittee={true}
+                    topics={voterTopics}
+                    onTopicsUpdated={setVoterTopics}
+                    onVoteTopic={userVoteTopic}
+                  />
+                </Suspense>
               </div>
             </div>
           )}

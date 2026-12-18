@@ -50,6 +50,8 @@ export default function EventPage() {
   const fetchEvent = useCallback(async () => {
     const cacheKey = `rsvp_event_${eventId}`;
     let hasCached = false;
+    let liveResolved = false;
+
     try {
       const cachedRaw = sessionStorage.getItem(cacheKey);
       if (cachedRaw) {
@@ -63,13 +65,48 @@ export default function EventPage() {
           hasCached = true;
         }
       }
+
+      if (!hasCached) {
+        const listRaw = sessionStorage.getItem('rsvp_public_events_v1');
+        if (listRaw) {
+          const list = JSON.parse(listRaw);
+          const matched = Array.isArray(list) ? list.find((ev) => ev.event_id === eventId) : null;
+          if (matched) {
+            setEvent(matched);
+            setCounts(matched.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
+            setAuthTab(matched.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
+            setLoading(false);
+            hasCached = true;
+          }
+        }
+      }
     } catch {}
 
-    if (!hasCached) setLoading(true);
+    if (!hasCached) {
+      setLoading(true);
+      fetch('./events-cache.json', { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (liveResolved) return;
+          const matched = data?.ok && Array.isArray(data.events)
+            ? data.events.find((ev) => ev.event_id === eventId)
+            : null;
+          if (matched) {
+            hasCached = true;
+            setEvent(matched);
+            setCounts(matched.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
+            setAuthTab(matched.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
+            setLoading(false);
+          }
+        })
+        .catch(() => {});
+    }
+
     setLoadError('');
     setIsPreview(false);
     try {
       const res = await getEvent(eventId);
+      liveResolved = true;
       setEvent(res.event);
       setCounts(res.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
       setAttendeesPreview(res.attendeesPreview || []);
@@ -89,6 +126,7 @@ export default function EventPage() {
         );
       } catch {}
     } catch (err) {
+      liveResolved = true;
       const adminToken = sessionStorage.getItem('rsvp_admin_token');
       if (adminToken) {
         try {
@@ -102,11 +140,13 @@ export default function EventPage() {
           return;
         } catch {}
       }
-      try {
-        sessionStorage.removeItem(cacheKey);
-      } catch {}
-      setEvent(null);
-      setLoadError(err.message || 'Acara gagal dimuatkan.');
+      if (!hasCached) {
+        try {
+          sessionStorage.removeItem(cacheKey);
+        } catch {}
+        setEvent(null);
+        setLoadError(err.message || 'Acara gagal dimuatkan.');
+      }
     } finally {
       setLoading(false);
     }
@@ -193,9 +233,32 @@ export default function EventPage() {
 
   if (loading) {
     return (
-      <div className="container py-5 text-center text-body-secondary">
-        <div className="spinner-border text-primary mb-2" role="status"></div>
-        <p className="small mb-0">Memuatkan maklumat acara...</p>
+      <div className="container py-4 py-md-5" aria-busy="true" aria-label="Memuatkan maklumat acara">
+        <div className="row justify-content-center">
+          <div className="col-lg-8">
+            <div className="card shadow-sm mb-4 overflow-hidden placeholder-glow">
+              <div className="card-img-top event-banner-16x9 bg-secondary-subtle placeholder"></div>
+              <div className="card-body p-4">
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <span className="placeholder col-3 rounded"></span>
+                  <span className="placeholder col-2 rounded"></span>
+                </div>
+                <h1 className="h3 placeholder col-8 mb-3"></h1>
+                <div className="placeholder col-6 mb-2"></div>
+                <div className="placeholder col-5 mb-3"></div>
+                <p className="placeholder col-11 mb-1"></p>
+                <p className="placeholder col-9 mb-0"></p>
+              </div>
+            </div>
+            <div className="card shadow-sm placeholder-glow">
+              <div className="card-body p-4">
+                <div className="placeholder col-4 mb-3"></div>
+                <div className="placeholder col-12 mb-2" style={{ height: '38px' }}></div>
+                <div className="placeholder col-12" style={{ height: '38px' }}></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -248,6 +311,10 @@ export default function EventPage() {
               <img
                 src={event.image_url}
                 alt={event.event_name}
+                width="800"
+                height="450"
+                fetchpriority="high"
+                decoding="async"
                 className="card-img-top event-banner-16x9"
               />
             )}
