@@ -44,12 +44,20 @@
 
     <link rel="dns-prefetch" href="https://script.google.com" />
     <link rel="preconnect" href="https://script.google.com" crossorigin />
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <script type="application/ld+json">
       {
@@ -136,8 +144,6 @@
       }
     </script>
 
-    <!-- Google Identity Services for Google SSO -->
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body class="bg-body-tertiary">
     <div id="root">

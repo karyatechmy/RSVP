@@ -7,6 +7,7 @@ import {
 } from '../lib/api';
 import { buildSpeakerInviteUrl } from '../lib/calendar';
 import PaginationBar from './PaginationBar';
+import Icon from './Icon';
 
 const SPEAKERS_PAGE_SIZE = 5;
 
@@ -183,7 +184,7 @@ export default function SpeakersPanel({
           <div className="card card-success card-outline h-100">
             <div className="card-header">
               <h3 className="card-title">
-                <i className="bi bi-link-45deg me-2"></i>
+                <Icon name="link-45deg" className="me-2" />
                 Jana Pautan Jemputan Dinamik
               </h3>
             </div>
@@ -292,7 +293,7 @@ export default function SpeakersPanel({
                         onClick={handleCopyGenerated}
                         className="btn btn-success"
                       >
-                        <i className={`bi ${copiedLink ? 'bi-check-lg' : 'bi-clipboard'} me-1`}></i>
+                        <Icon name={copiedLink ? 'check-lg' : 'clipboard'} className="me-1" />
                         {copiedLink ? 'Disalin' : 'Salin'}
                       </button>
                     </div>
@@ -308,7 +309,7 @@ export default function SpeakersPanel({
                   {creatingInvite ? (
                     <span className="spinner-border spinner-border-sm me-2"></span>
                   ) : (
-                    <i className="bi bi-shield-plus me-2"></i>
+                    <Icon name="shield-plus" className="me-2" />
                   )}
                   Jana Pautan Selamat
                 </button>
@@ -322,7 +323,7 @@ export default function SpeakersPanel({
           <div className="card card-dark card-outline h-100">
             <div className="card-header">
               <h3 className="card-title mb-0">
-                <i className="bi bi-envelope-paper me-2"></i>
+                <Icon name="envelope-paper" className="me-2" />
                 Senarai Pautan Jemputan ({invites.length})
               </h3>
             </div>
@@ -421,7 +422,7 @@ export default function SpeakersPanel({
             <div className="card card-primary card-outline">
               <div className="card-header">
                 <h3 className="card-title">
-                  <i className="bi bi-person-plus-fill me-2"></i>
+                  <Icon name="person-plus-fill" className="me-2" />
                   Tambah Speaker / Tetamu Khas
                 </h3>
               </div>
@@ -511,7 +512,7 @@ export default function SpeakersPanel({
                     {submitting ? (
                       <span className="spinner-border spinner-border-sm me-2"></span>
                     ) : (
-                      <i className="bi bi-plus-circle me-2"></i>
+                      <Icon name="plus-circle" className="me-2" />
                     )}
                     Tambah Speaker / Tetamu Khas
                   </button>
@@ -526,7 +527,7 @@ export default function SpeakersPanel({
             <div className="card card-info card-outline mb-0">
               <div className="card-header d-flex align-items-center justify-content-between">
                 <h3 className="card-title mb-0">
-                  <i className="bi bi-people-fill me-2"></i>
+                  <Icon name="people-fill" className="me-2" />
                   Direktori Tetamu Khas ({guestPanelList.length})
                 </h3>
                 <span className="badge text-bg-light border">Manual / Pautan Jemputan</span>
@@ -589,7 +590,7 @@ export default function SpeakersPanel({
                                   <span className="spinner-border spinner-border-sm"></span>
                                 ) : (
                                   <>
-                                    <i className="bi bi-trash me-1"></i>Padam
+                                    <Icon name="trash" className="me-1" />Padam
                                   </>
                                 )}
                               </button>
@@ -613,7 +614,7 @@ export default function SpeakersPanel({
             <div className="card card-primary card-outline mb-0">
               <div className="card-header d-flex align-items-center justify-content-between">
                 <h3 className="card-title mb-0">
-                  <i className="bi bi-easel-fill me-2"></i>
+                  <Icon name="easel-fill" className="me-2" />
                   Direktori Speaker &amp; Topik Pembentangan ({topicSpeakersList.length})
                 </h3>
                 <span className="badge text-bg-primary">Pautan Undian Topik</span>
@@ -678,7 +679,7 @@ export default function SpeakersPanel({
                                 onClick={() => setSelectedSpeaker(sp)}
                                 className="btn btn-outline-info btn-sm py-0 px-2"
                               >
-                                <i className="bi bi-easel me-1"></i>
+                                <Icon name="easel" className="me-1" />
                                 Lihat Bahan
                               </button>
                             </td>
@@ -693,7 +694,7 @@ export default function SpeakersPanel({
                                   <span className="spinner-border spinner-border-sm"></span>
                                 ) : (
                                   <>
-                                    <i className="bi bi-trash me-1"></i>Padam
+                                    <Icon name="trash" className="me-1" />Padam
                                   </>
                                 )}
                               </button>
@@ -723,7 +724,7 @@ export default function SpeakersPanel({
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">
-                  <i className="bi bi-easel-fill text-primary me-2"></i>
+                  <Icon name="easel-fill" className="text-primary me-2" />
                   Pembentangan — {selectedSpeaker.name}
                 </h5>
                 <button
@@ -749,7 +750,7 @@ export default function SpeakersPanel({
                       rel="noopener noreferrer"
                       className="btn btn-outline-primary btn-sm"
                     >
-                      <i className="bi bi-file-earmark-slides me-1"></i>
+                      <Icon name="file-earmark-slides" className="me-1" />
                       Buka Google Slides
                     </a>
                   )}
@@ -760,7 +761,7 @@ export default function SpeakersPanel({
                       rel="noopener noreferrer"
                       className="btn btn-outline-danger btn-sm"
                     >
-                      <i className="bi bi-play-btn me-1"></i>
+                      <Icon name="play-btn" className="me-1" />
                       Tonton Video
                     </a>
                   )}

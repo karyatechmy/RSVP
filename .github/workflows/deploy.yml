@@ -43,6 +43,19 @@ jobs:
           echo "GOOGLE_CLIENT_ID present: $HAS_CLIENT_ID"
           echo "VITE_API_BASE_URL present: $HAS_API_URL"
 
+      - name: Fetch public events snapshot for instant LCP
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          if [ -n "$VITE_API_BASE_URL" ]; then
+            if curl -fsSL --max-time 25 "${VITE_API_BASE_URL}?action=listPublicEvents" -o /tmp/events-cache.json && node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/events-cache.json','utf8')); if(!d.ok || !Array.isArray(d.events)) process.exit(1);"; then
+              cp /tmp/events-cache.json public/events-cache.json
+              echo "Updated public/events-cache.json from GAS"
+            else
+              echo "Warning: Failed to fetch events snapshot, using fallback"
+            fi
+          fi
+
       - name: Build static SPA with injected secrets
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}

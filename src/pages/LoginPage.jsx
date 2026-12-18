@@ -6,6 +6,7 @@ import GoogleSignInButton from '../components/GoogleSignInButton';
 import QrCameraScanner from '../components/QrCameraScanner';
 import TopicVotingPanel from '../components/TopicVotingPanel';
 import { USER_SESSION_KEY } from '../lib/config';
+import Icon from '../components/Icon';
 
 function escapeVCard(val) {
   return String(val || '')
@@ -214,7 +215,7 @@ export default function LoginPage() {
           <div className="col-md-6 col-lg-5">
             <div className="card shadow-sm">
               <div className="card-body p-4 p-md-5 text-center">
-                <i className="bi bi-award-fill text-primary fs-1 mb-2 d-block"></i>
+                <Icon name="award-fill" className="text-primary fs-1 mb-2 d-block" />
                 <h1 className="h4 fw-bold mb-2">Log Masuk Peserta &amp; Mata Ganjaran</h1>
                 <p className="small text-body-secondary mb-4">
                   Log masuk dengan Google untuk mengumpul mata ganjaran daripada setiap RSVP
@@ -230,7 +231,7 @@ export default function LoginPage() {
 
                 <div className="border-top pt-3 mt-3 small text-body-secondary">
                   <Link to="/" className="text-decoration-none">
-                    <i className="bi bi-arrow-left me-1"></i>Kembali ke Senarai Acara
+                    <Icon name="arrow-left" className="me-1" />Kembali ke Senarai Acara
                   </Link>
                 </div>
               </div>
@@ -276,7 +277,7 @@ export default function LoginPage() {
                       )}
                       {user?.phone && (
                         <div className="small text-body-secondary font-monospace">
-                          <i className="bi bi-telephone me-1"></i>
+                          <Icon name="telephone" className="me-1" />
                           {user.phone}
                         </div>
                       )}
@@ -289,7 +290,7 @@ export default function LoginPage() {
                     <div className="d-flex align-items-center justify-content-between justify-content-md-end gap-2 bg-body-tertiary border rounded px-3 py-2">
                       <span className="small text-body-secondary">Jumlah Mata</span>
                       <span className="h5 fw-bold text-primary mb-0">
-                        <i className="bi bi-star-fill text-warning me-1"></i>
+                        <Icon name="star-fill" className="text-warning me-1" />
                         {totalPoints} Mata
                       </span>
                     </div>
@@ -302,7 +303,7 @@ export default function LoginPage() {
                           showContactQr ? 'btn-success' : 'btn-outline-success'
                         }`}
                       >
-                        <i className="bi bi-qr-code me-1"></i>
+                        <Icon name="qr-code" className="me-1" />
                         QR Kenalan
                       </button>
                       <button
@@ -312,7 +313,7 @@ export default function LoginPage() {
                           editingProfile ? 'btn-primary' : 'btn-outline-primary'
                         }`}
                       >
-                        <i className="bi bi-pencil-square me-1"></i>
+                        <Icon name="pencil-square" className="me-1" />
                         Edit Profil
                       </button>
                       <button
@@ -322,14 +323,14 @@ export default function LoginPage() {
                         className="btn btn-outline-secondary btn-sm"
                         title="Muat Semula"
                       >
-                        <i className="bi bi-arrow-clockwise"></i>
+                        <Icon name="arrow-clockwise" />
                       </button>
                       <button
                         type="button"
                         onClick={handleLogout}
                         className="btn btn-outline-danger btn-sm"
                       >
-                        <i className="bi bi-box-arrow-right me-1"></i>
+                        <Icon name="box-arrow-right" className="me-1" />
                         Keluar
                       </button>
                     </div>
@@ -343,7 +344,7 @@ export default function LoginPage() {
             <div className="card shadow-sm mb-4 border-success">
               <div className="card-header bg-success-subtle d-flex align-items-center justify-content-between">
                 <span className="fw-bold small">
-                  <i className="bi bi-person-vcard me-2 text-success"></i>
+                  <Icon name="person-vcard" className="me-2 text-success" />
                   QR Kad Kenalan (vCard)
                 </span>
                 <button
@@ -385,7 +386,7 @@ export default function LoginPage() {
                   onClick={handleDownloadVCard}
                   className="btn btn-outline-success btn-sm"
                 >
-                  <i className="bi bi-download me-1"></i>
+                  <Icon name="download" className="me-1" />
                   Muat Turun Kad Kenalan (.vcf)
                 </button>
               </div>
@@ -399,7 +400,7 @@ export default function LoginPage() {
           {editingProfile && (
             <form onSubmit={handleSaveProfile} className="card shadow-sm mb-4 border-primary">
               <div className="card-header bg-primary-subtle fw-bold small">
-                <i className="bi bi-person-lines-fill me-1"></i>
+                <Icon name="person-lines-fill" className="me-1" />
                 Kemaskini Profil Saya
               </div>
               <div className="card-body">
@@ -475,7 +476,7 @@ export default function LoginPage() {
             <div className="col-md-6">
               <div className="card h-100 shadow-sm">
                 <div className="card-header bg-white fw-bold small">
-                  <i className="bi bi-info-circle text-primary me-1"></i>
+                  <Icon name="info-circle" className="text-primary me-1" />
                   Cara Mengumpul Mata
                 </div>
                 <div className="card-body small">
@@ -497,7 +498,7 @@ export default function LoginPage() {
             <div className="col-md-6">
               <div className="card h-100 shadow-sm">
                 <div className="card-header bg-white fw-bold small">
-                  <i className="bi bi-qr-code-scan text-success me-1"></i>
+                  <Icon name="qr-code-scan" className="text-success me-1" />
                   Imbas QR / Tebus Kod
                 </div>
                 <div className="card-body">
@@ -512,7 +513,7 @@ export default function LoginPage() {
                       onClick={() => setScanning(true)}
                       className="btn btn-primary btn-sm w-100 mb-3"
                     >
-                      <i className="bi bi-camera-fill me-2"></i>
+                      <Icon name="camera-fill" className="me-2" />
                       Buka Kamera Imbas QR
                     </button>
                   )}
@@ -540,11 +541,11 @@ export default function LoginPage() {
           <div className="card shadow-sm">
             <div className="card-header bg-white d-flex justify-content-between align-items-center">
               <h2 className="h6 fw-bold mb-0">
-                <i className="bi bi-clock-history me-2 text-primary"></i>
+                <Icon name="clock-history" className="me-2 text-primary" />
                 Sejarah Mata Ganjaran ({transactions.length})
               </h2>
               <Link to="/" className="btn btn-primary btn-sm">
-                <i className="bi bi-calendar-event me-1"></i>Lihat Acara
+                <Icon name="calendar-event" className="me-1" />Lihat Acara
               </Link>
             </div>
             <div className="card-body p-0">
@@ -600,7 +601,7 @@ export default function LoginPage() {
             <div className="card shadow-sm mt-4 border-info">
               <div className="card-header bg-info-subtle d-flex align-items-center justify-content-between">
                 <span className="fw-bold small">
-                  <i className="bi bi-hand-thumbs-up-fill me-2 text-info"></i>
+                  <Icon name="hand-thumbs-up-fill" className="me-2 text-info" />
                   Undian Topik ({voterRole || 'PANEL'})
                 </span>
                 <span className="badge text-bg-info">Akses Pengundi</span>

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { userCheckinEvent, userClaimSpecialQr } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { USER_SESSION_KEY } from '../lib/config';
+import Icon from '../components/Icon';
 
 export default function QrClaimPage({ mode }) {
   const { eventId, qrId } = useParams();
@@ -56,7 +57,7 @@ export default function QrClaimPage({ mode }) {
             <div className="card-body p-4 p-md-5">
               {!idToken ? (
                 <>
-                  <i className="bi bi-qr-code-scan text-primary fs-1 mb-2 d-block"></i>
+                  <Icon name="qr-code-scan" className="text-primary fs-1 mb-2 d-block" />
                   <h1 className="h4 fw-bold mb-2">
                     {mode === 'checkin'
                       ? 'Check-In Kehadiran Acara (+2 Mata)'
@@ -78,7 +79,7 @@ export default function QrClaimPage({ mode }) {
                 </div>
               ) : error ? (
                 <>
-                  <i className="bi bi-exclamation-triangle-fill text-danger fs-1 mb-2 d-block"></i>
+                  <Icon name="exclamation-triangle-fill" className="text-danger fs-1 mb-2 d-block" />
                   <h2 className="h5 fw-bold mb-2">Imbasan Gagal</h2>
                   <p className="small text-danger mb-4">{error}</p>
                   <Link to="/login" className="btn btn-dark btn-sm">
@@ -107,13 +108,13 @@ export default function QrClaimPage({ mode }) {
                   <div className="bg-body-tertiary border rounded p-3 mb-4">
                     <div className="small text-body-secondary">Jumlah Mata Terkumpul Anda</div>
                     <div className="h3 fw-bold text-primary mb-0">
-                      <i className="bi bi-star-fill text-warning me-1"></i>
+                      <Icon name="star-fill" className="text-warning me-1" />
                       {result.totalPoints} Mata
                     </div>
                   </div>
                   <div className="d-flex flex-wrap justify-content-center gap-2">
                     <Link to="/login" className="btn btn-primary btn-sm">
-                      <i className="bi bi-award me-1"></i>Lihat Rekod Mata
+                      <Icon name="award" className="me-1" />Lihat Rekod Mata
                     </Link>
                     {(result.event?.event_id || result.qr?.event_id) && (
                       <Link

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
+import Icon from './Icon';
 
 function ChartCanvas({ type, data, options, height = 260 }) {
   const canvasRef = useRef(null);
@@ -125,7 +126,7 @@ export default function AnalyticsCharts({ analytics }) {
         <div className="card card-primary card-outline h-100">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-graph-up-arrow me-2"></i>
+              <Icon name="graph-up-arrow" className="me-2" />
               Trend Pendaftaran RSVP Harian
             </h3>
           </div>
@@ -153,7 +154,7 @@ export default function AnalyticsCharts({ analytics }) {
         <div className="card card-success card-outline h-100">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-pie-chart me-2"></i>
+              <Icon name="pie-chart" className="me-2" />
               Pecahan Status RSVP
             </h3>
           </div>
@@ -178,7 +179,7 @@ export default function AnalyticsCharts({ analytics }) {
         <div className="card card-info card-outline h-100">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-bar-chart-line me-2"></i>
+              <Icon name="bar-chart-line" className="me-2" />
               Perbandingan RSVP Mengikut Acara
             </h3>
           </div>
@@ -209,7 +210,7 @@ export default function AnalyticsCharts({ analytics }) {
         <div className="card card-warning card-outline h-100">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-layers me-2"></i>
+              <Icon name="layers" className="me-2" />
               Penyertaan Pelbagai Acara
             </h3>
           </div>
@@ -237,7 +238,7 @@ export default function AnalyticsCharts({ analytics }) {
         <div className="card card-secondary card-outline h-100">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-shield-check me-2"></i>
+              <Icon name="shield-check" className="me-2" />
               Kaedah Log Masuk
             </h3>
           </div>

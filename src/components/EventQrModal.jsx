@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { adminCreateSpecialQr, adminToggleSpecialQr } from '../lib/api';
 import { buildEventCheckinUrl, buildSpecialQrUrl } from '../lib/calendar';
+import Icon from './Icon';
 
 function QrPreview({ url, label }) {
   const [dataUrl, setDataUrl] = useState('');
@@ -29,7 +30,7 @@ function QrPreview({ url, label }) {
           download={`${label.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}.png`}
           className="btn btn-outline-secondary btn-sm py-0 px-2"
         >
-          <i className="bi bi-download me-1"></i>Muat Turun QR
+          <Icon name="download" className="me-1" />Muat Turun QR
         </a>
       </div>
     </div>
@@ -101,7 +102,7 @@ export default function EventQrModal({
           <div className="modal-header">
             <div>
               <h5 className="modal-title fw-bold mb-0">
-                <i className="bi bi-qr-code-scan me-2 text-primary"></i>
+                <Icon name="qr-code-scan" className="me-2 text-primary" />
                 QR Check-In &amp; QR Khas — {event.event_name}
               </h5>
               <small className="font-monospace text-body-secondary">#{event.event_id}</small>
@@ -113,7 +114,7 @@ export default function EventQrModal({
             {/* Standard Event Check-In QR (+2 Points) */}
             <div className="card border-primary mb-4">
               <div className="card-header bg-primary-subtle fw-bold small">
-                <i className="bi bi-door-open-fill me-1"></i>
+                <Icon name="door-open-fill" className="me-1" />
                 QR Check-In Kehadiran Acara (+2 Mata)
               </div>
               <div className="card-body d-flex flex-column flex-sm-row align-items-center gap-3">
@@ -130,7 +131,7 @@ export default function EventQrModal({
                       onClick={() => handleCopy(checkinUrl)}
                       className="btn btn-outline-primary"
                     >
-                      <i className={`bi ${copiedUrl === checkinUrl ? 'bi-check-lg' : 'bi-clipboard'}`}></i>
+                      <Icon name={copiedUrl === checkinUrl ? 'check-lg' : 'clipboard'} />
                     </button>
                   </div>
                 </div>
@@ -140,7 +141,7 @@ export default function EventQrModal({
             {/* Create Special Event QR */}
             <div className="card mb-4">
               <div className="card-header fw-bold small">
-                <i className="bi bi-stars text-warning me-1"></i>
+                <Icon name="stars" className="text-warning me-1" />
                 Tambah QR Khas Acara (Bonus Mata Tambahan)
               </div>
               <form onSubmit={handleCreateSpecialQr} className="card-body">
@@ -175,7 +176,7 @@ export default function EventQrModal({
                         <span className="spinner-border spinner-border-sm"></span>
                       ) : (
                         <>
-                          <i className="bi bi-plus-lg me-1"></i>Jana QR
+                          <Icon name="plus-lg" className="me-1" />Jana QR
                         </>
                       )}
                     </button>
@@ -216,7 +217,7 @@ export default function EventQrModal({
                                 onClick={() => handleCopy(qrUrl)}
                                 className="btn btn-outline-secondary btn-sm py-0 px-2"
                               >
-                                <i className={`bi ${copiedUrl === qrUrl ? 'bi-check-lg text-success' : 'bi-clipboard'} me-1`}></i>
+                                <Icon name={copiedUrl === qrUrl ? 'check-lg' : 'clipboard'} className={copiedUrl === qrUrl ? 'text-success me-1' : 'me-1'} />
                                 Salin
                               </button>
                               <button

@@ -7,6 +7,7 @@ import GoogleSignInButton from '../components/GoogleSignInButton';
 import RsvpConfirmation from '../components/RsvpConfirmation';
 import AttendeeAvatarStack from '../components/AttendeeAvatarStack';
 import { USER_SESSION_KEY } from '../lib/config';
+import Icon from '../components/Icon';
 
 const RSVP_OPTIONS = [
   { value: 'GOING', label: 'Hadir (Going)', icon: 'bi-check-circle-fill', btnClass: 'btn-outline-success', activeClass: 'btn-success' },
@@ -206,7 +207,7 @@ export default function EventPage() {
           <div className="col-md-6">
             <div className="card border-danger text-center shadow-sm">
               <div className="card-body p-4">
-                <i className="bi bi-exclamation-circle text-danger fs-1 mb-2 d-block"></i>
+                <Icon name="exclamation-circle" className="text-danger fs-1 mb-2 d-block" />
                 <h2 className="h5 fw-bold">Acara Tidak Dijumpai</h2>
                 <p className="small text-body-secondary">{loadError || 'Acara tidak wujud.'}</p>
                 <Link to="/" className="btn btn-dark btn-sm">
@@ -231,7 +232,7 @@ export default function EventPage() {
           {(isDraft || isPreview) && (
             <div className="alert alert-warning d-flex align-items-center justify-content-between gap-2 shadow-sm mb-3">
               <div className="small">
-                <i className="bi bi-eye-fill me-2"></i>
+                <Icon name="eye-fill" className="me-2" />
                 <strong>MOD DRAF (PREVIEW):</strong> Acara ini belum diterbitkan kepada umum. Hanya{' '}
                 <strong>SUPER_ADMIN</strong> dan <strong>ADMIN</strong> pencipta acara boleh melihat pratonton ini.
               </div>
@@ -263,13 +264,13 @@ export default function EventPage() {
               <div className="row g-2 small text-body-secondary mb-3">
                 {event.event_date && (
                   <div className="col-12">
-                    <i className="bi bi-calendar3 text-primary me-2"></i>
+                    <Icon name="calendar3" className="text-primary me-2" />
                     {formatEventSchedule(event)}
                   </div>
                 )}
                 {(event.location || event.maps_url) && (
                   <div className="col-12 d-flex flex-wrap align-items-center gap-2">
-                    <i className="bi bi-geo-alt text-primary"></i>
+                    <Icon name="geo-alt" className="text-primary" />
                     {event.location && <span>{event.location}</span>}
                     {event.maps_url && (
                       <a
@@ -278,7 +279,7 @@ export default function EventPage() {
                         rel="noopener noreferrer"
                         className="btn btn-outline-danger btn-sm py-0 px-2"
                       >
-                        <i className="bi bi-map me-1"></i>
+                        <Icon name="map" className="me-1" />
                         Buka di Google Maps
                       </a>
                     )}
@@ -295,7 +296,7 @@ export default function EventPage() {
               {event.speakers && event.speakers.length > 0 && (
                 <div className="border-top pt-3 mb-3">
                   <h2 className="h6 fw-bold mb-2">
-                    <i className="bi bi-mic-fill text-primary me-1"></i>
+                    <Icon name="mic-fill" className="text-primary me-1" />
                     Kehadiran / Speaker
                   </h2>
                   <div className="row g-2">
@@ -338,7 +339,7 @@ export default function EventPage() {
                             <div className="border-top mt-2 pt-2 small">
                               {sp.presentation_title && (
                                 <div className="fw-semibold mb-1">
-                                  <i className="bi bi-easel me-1 text-primary"></i>
+                                  <Icon name="easel" className="me-1 text-primary" />
                                   {sp.presentation_title}
                                 </div>
                               )}
@@ -355,7 +356,7 @@ export default function EventPage() {
                                     rel="noopener noreferrer"
                                     className="btn btn-outline-primary btn-sm py-0 px-2"
                                   >
-                                    <i className="bi bi-file-earmark-slides me-1"></i>
+                                    <Icon name="file-earmark-slides" className="me-1" />
                                     Google Slides
                                   </a>
                                 )}
@@ -366,7 +367,7 @@ export default function EventPage() {
                                     rel="noopener noreferrer"
                                     className="btn btn-outline-danger btn-sm py-0 px-2"
                                   >
-                                    <i className="bi bi-play-btn me-1"></i>
+                                    <Icon name="play-btn" className="me-1" />
                                     Video
                                   </a>
                                 )}
@@ -377,7 +378,7 @@ export default function EventPage() {
                                     rel="noopener noreferrer"
                                     className="btn btn-outline-secondary btn-sm py-0 px-2"
                                   >
-                                    <i className="bi bi-image me-1"></i>
+                                    <Icon name="image" className="me-1" />
                                     Poster
                                   </a>
                                 )}
@@ -393,7 +394,7 @@ export default function EventPage() {
 
               <div className="d-flex flex-wrap gap-3 border-top pt-3 small">
                 <span className="fw-semibold text-success">
-                  <i className="bi bi-people-fill me-1"></i>
+                  <Icon name="people-fill" className="me-1" />
                   {counts.going} Hadir
                   {event.max_capacity > 0 ? ` / ${event.max_capacity} maks` : ''}
                 </span>
@@ -421,7 +422,7 @@ export default function EventPage() {
           ) : isDraft ? (
             <div className="card border-warning shadow-sm text-center">
               <div className="card-body p-4">
-                <i className="bi bi-file-earmark-lock fs-2 text-warning mb-2 d-block"></i>
+                <Icon name="file-earmark-lock" className="fs-2 text-warning mb-2 d-block" />
                 <h2 className="h5 fw-bold">Acara Dalam Mod Draf</h2>
                 <p className="small text-body-secondary mb-0">
                   Borang RSVP hanya akan dibuka selepas acara ini diterbitkan (<code>ACTIVE</code>) di papan pemuka Admin.
@@ -431,7 +432,7 @@ export default function EventPage() {
           ) : isClosed ? (
             <div className="card shadow-sm text-center">
               <div className="card-body p-5">
-                <i className="bi bi-lock-fill fs-1 text-body-secondary mb-2 d-block"></i>
+                <Icon name="lock-fill" className="fs-1 text-body-secondary mb-2 d-block" />
                 <h2 className="h5 fw-bold">Acara ini tidak lagi menerima RSVP</h2>
                 <p className="small text-body-secondary mb-0">
                   Sila hubungi penganjur acara sekiranya anda perlu membuat perubahan.
@@ -452,7 +453,7 @@ export default function EventPage() {
               <div className="card-body p-4">
                 {submitError && (
                   <div className="alert alert-danger d-flex align-items-start gap-2 small">
-                    <i className="bi bi-exclamation-circle-fill mt-1"></i>
+                    <Icon name="exclamation-circle-fill" className="mt-1" />
                     <span>{submitError}</span>
                   </div>
                 )}
@@ -583,7 +584,7 @@ export default function EventPage() {
                               selected ? opt.activeClass : opt.btnClass
                             }`}
                           >
-                            <i className={`bi ${opt.icon} me-1`}></i>
+                            <Icon name={opt.icon.replace(/^bi-/, '')} className="me-1" />
                             {opt.label}
                           </button>
                         </div>

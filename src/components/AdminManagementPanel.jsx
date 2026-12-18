@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { adminAddAdmin, adminRemoveAdmin } from '../lib/api';
+import Icon from './Icon';
 
 export default function AdminManagementPanel({ idToken, admins, currentAdminEmail, onAdminsUpdated }) {
   const [newEmail, setNewEmail] = useState('');
@@ -73,7 +74,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
         <div className="card card-primary card-outline">
           <div className="card-header">
             <h3 className="card-title">
-              <i className="bi bi-person-plus-fill me-2"></i>
+              <Icon name="person-plus-fill" className="me-2" />
               Tambah Emel Admin (Gmail)
             </h3>
           </div>
@@ -90,7 +91,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                 </label>
                 <div className="input-group">
                   <span className="input-group-text">
-                    <i className="bi bi-google"></i>
+                    <Icon name="google" />
                   </span>
                   <input
                     type="email"
@@ -127,7 +128,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                 {submitting ? (
                   <span className="spinner-border spinner-border-sm me-2"></span>
                 ) : (
-                  <i className="bi bi-plus-circle me-2"></i>
+                  <Icon name="plus-circle" className="me-2" />
                 )}
                 Tambah ADMIN
               </button>
@@ -141,7 +142,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
         <div className="card card-dark card-outline">
           <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h3 className="card-title mb-0">
-              <i className="bi bi-shield-lock-fill me-2"></i>
+              <Icon name="shield-lock-fill" className="me-2" />
               Senarai Pentadbir ({filteredAdmins.length})
             </h3>
             <div className="btn-group btn-group-sm ms-auto" role="group">
@@ -228,7 +229,7 @@ export default function AdminManagementPanel({ idToken, admins, currentAdminEmai
                                 <span className="spinner-border spinner-border-sm"></span>
                               ) : (
                                 <>
-                                  <i className="bi bi-trash me-1"></i>Buang
+                                  <Icon name="trash" className="me-1" />Buang
                                 </>
                               )}
                             </button>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getSpeakerInvite, submitSpeakerInvite } from '../lib/api';
 import { formatEventSchedule } from '../lib/calendar';
+import Icon from '../components/Icon';
 
 export default function SpeakerInvitePage() {
   const { token } = useParams();
@@ -100,7 +101,7 @@ export default function SpeakerInvitePage() {
           <div className="col-md-6">
             <div className="card border-danger text-center shadow-sm">
               <div className="card-body p-4">
-                <i className="bi bi-shield-exclamation text-danger fs-1 mb-2 d-block"></i>
+                <Icon name="shield-exclamation" className="text-danger fs-1 mb-2 d-block" />
                 <h2 className="h5 fw-bold">Pautan Jemputan Tidak Sah</h2>
                 <p className="small text-body-secondary mb-3">
                   {loadError || 'Pautan jemputan tidak dijumpai.'}
@@ -128,7 +129,7 @@ export default function SpeakerInvitePage() {
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <div className="d-flex flex-wrap gap-1">
                   <span className={`badge ${isSpeaker ? 'text-bg-primary' : 'text-bg-info'}`}>
-                    <i className={`bi ${isSpeaker ? 'bi-mic-fill' : 'bi-person-badge-fill'} me-1`}></i>
+                    <Icon name={isSpeaker ? 'mic-fill' : 'person-badge-fill'} className="me-1" />
                     {isSpeaker ? 'Jemputan Speaker & Pembentangan' : 'Jemputan Tetamu Khas'}
                   </span>
                   {isSpeaker && (
@@ -156,18 +157,18 @@ export default function SpeakerInvitePage() {
               {invite.event && (
                 <div className="bg-body-tertiary border rounded p-3 mt-3 small">
                   <div className="fw-bold text-primary mb-1">
-                    <i className="bi bi-calendar-event me-1"></i>
+                    <Icon name="calendar-event" className="me-1" />
                     Acara Berkaitan: {invite.event.event_name}
                   </div>
                   {invite.event.event_date && (
                     <div className="text-body-secondary">
-                      <i className="bi bi-clock me-1"></i>
+                      <Icon name="clock" className="me-1" />
                       {formatEventSchedule(invite.event)}
                     </div>
                   )}
                   {invite.event.location && (
                     <div className="text-body-secondary">
-                      <i className="bi bi-geo-alt me-1"></i>
+                      <Icon name="geo-alt" className="me-1" />
                       {invite.event.location}
                     </div>
                   )}
@@ -179,7 +180,7 @@ export default function SpeakerInvitePage() {
           {submittedSpeaker ? (
             <div className="card shadow-sm text-center">
               <div className="card-body p-4 p-md-5">
-                <i className="bi bi-check-circle-fill text-success fs-1 mb-3 d-block"></i>
+                <Icon name="check-circle-fill" className="text-success fs-1 mb-3 d-block" />
                 <h2 className="h4 fw-bold mb-2">Maklumat Anda Telah Disimpan!</h2>
                 <p className="small text-body-secondary mb-4">
                   Terima kasih <strong>{submittedSpeaker.name}</strong>. Profil
@@ -202,7 +203,7 @@ export default function SpeakerInvitePage() {
                           rel="noopener noreferrer"
                           className="btn btn-outline-primary btn-sm"
                         >
-                          <i className="bi bi-file-earmark-slides me-1"></i>Google Slides
+                          <Icon name="file-earmark-slides" className="me-1" />Google Slides
                         </a>
                       )}
                       {submittedSpeaker.presentation_video_url && (
@@ -212,7 +213,7 @@ export default function SpeakerInvitePage() {
                           rel="noopener noreferrer"
                           className="btn btn-outline-danger btn-sm"
                         >
-                          <i className="bi bi-play-circle me-1"></i>Video
+                          <Icon name="play-circle" className="me-1" />Video
                         </a>
                       )}
                     </div>
@@ -235,12 +236,12 @@ export default function SpeakerInvitePage() {
                     onClick={() => setSubmittedSpeaker(null)}
                     className="btn btn-outline-secondary btn-sm"
                   >
-                    <i className="bi bi-pencil-square me-1"></i>
+                    <Icon name="pencil-square" className="me-1" />
                     Kemaskini Maklumat
                   </button>
                   {invite.event && (
                     <Link to={`/event/${invite.event.event_id}`} className="btn btn-primary btn-sm">
-                      <i className="bi bi-box-arrow-up-right me-1"></i>
+                      <Icon name="box-arrow-up-right" className="me-1" />
                       Lihat Halaman Acara
                     </Link>
                   )}
@@ -255,7 +256,7 @@ export default function SpeakerInvitePage() {
                 )}
 
                 <h2 className="h6 fw-bold border-bottom pb-2 mb-3">
-                  <i className="bi bi-person-circle text-primary me-2"></i>
+                  <Icon name="person-circle" className="text-primary me-2" />
                   Maklumat Profil
                 </h2>
 
@@ -324,7 +325,7 @@ export default function SpeakerInvitePage() {
                 {isSpeaker && (
                   <>
                     <h2 className="h6 fw-bold border-bottom pb-2 mb-3">
-                      <i className="bi bi-easel-fill text-primary me-2"></i>
+                      <Icon name="easel-fill" className="text-primary me-2" />
                       Maklumat Pembentangan (Presentation)
                     </h2>
 
@@ -360,7 +361,7 @@ export default function SpeakerInvitePage() {
                         </label>
                         <div className="input-group">
                           <span className="input-group-text">
-                            <i className="bi bi-file-earmark-slides text-warning-emphasis"></i>
+                            <Icon name="file-earmark-slides" className="text-warning-emphasis" />
                           </span>
                           <input
                             type="url"
@@ -378,7 +379,7 @@ export default function SpeakerInvitePage() {
                         </label>
                         <div className="input-group">
                           <span className="input-group-text">
-                            <i className="bi bi-play-btn-fill text-danger"></i>
+                            <Icon name="play-btn-fill" className="text-danger" />
                           </span>
                           <input
                             type="url"

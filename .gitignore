@@ -24,3 +24,8 @@ pnpm-debug.log*
 # Google Apps Script clasp credentials (NEVER commit OAuth tokens)
 .clasprc.json
 ~/.clasprc.json
+
+
+#skill.md
+performance.md
+performance.html

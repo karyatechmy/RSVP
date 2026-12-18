@@ -5,6 +5,7 @@ import {
   adminRevokeExportApiKey,
 } from '../lib/api';
 import { config } from '../lib/config';
+import Icon from './Icon';
 
 export default function ApiGuidePanel({ idToken }) {
   const [keys, setKeys] = useState([]);
@@ -114,7 +115,7 @@ export default function ApiGuidePanel({ idToken }) {
         <div className="card card-warning card-outline h-100">
           <div className="card-header d-flex align-items-center justify-content-between">
             <h3 className="card-title mb-0">
-              <i className="bi bi-key-fill me-2"></i>
+              <Icon name="key-fill" className="me-2" />
               Pengurusan API Key Eksport
             </h3>
             <span className="badge text-bg-danger">SUPER_ADMIN Sahaja</span>
@@ -134,7 +135,7 @@ export default function ApiGuidePanel({ idToken }) {
               {generating ? (
                 <span className="spinner-border spinner-border-sm me-2"></span>
               ) : (
-                <i className="bi bi-plus-circle me-2"></i>
+                <Icon name="plus-circle" className="me-2" />
               )}
               Jana API Key Baharu
             </button>
@@ -146,7 +147,7 @@ export default function ApiGuidePanel({ idToken }) {
             {newRawKey && (
               <div className="alert alert-success small mb-3">
                 <div className="fw-bold mb-1">
-                  <i className="bi bi-shield-check me-1"></i>
+                  <Icon name="shield-check" className="me-1" />
                   API Key Baharu (Dipaparkan Sekali Sahaja):
                 </div>
                 <div className="input-group input-group-sm mb-1">
@@ -206,7 +207,7 @@ export default function ApiGuidePanel({ idToken }) {
                               <span className="spinner-border spinner-border-sm"></span>
                             ) : (
                               <>
-                                <i className="bi bi-x-circle me-1"></i>Batalkan
+                                <Icon name="x-circle" className="me-1" />Batalkan
                               </>
                             )}
                           </button>
@@ -226,7 +227,7 @@ export default function ApiGuidePanel({ idToken }) {
         <div className="card card-info card-outline h-100">
           <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h3 className="card-title mb-0">
-              <i className="bi bi-book-half me-2"></i>
+              <Icon name="book-half" className="me-2" />
               Panduan Penggunaan API (Untuk Dikongsi)
             </h3>
             <button
@@ -234,13 +235,13 @@ export default function ApiGuidePanel({ idToken }) {
               onClick={() => copyText(shareableGuideText, setCopiedGuide)}
               className="btn btn-outline-primary btn-sm ms-auto"
             >
-              <i className="bi bi-clipboard me-1"></i>
+              <Icon name="clipboard" className="me-1" />
               {copiedGuide ? 'Panduan Disalin!' : 'Salin Panduan Lengkap'}
             </button>
           </div>
           <div className="card-body small">
             <div className="alert alert-warning py-2 mb-3">
-              <i className="bi bi-exclamation-triangle-fill me-1"></i>
+              <Icon name="exclamation-triangle-fill" className="me-1" />
               <strong>Had Kadar (Rate Limit):</strong> Setiap API Key hanya dibenarkan{' '}
               <strong>1 request setiap 1 jam</strong> dan maksimum <strong>24 request sehari</strong>.
               Pengguna API perlu menyimpan hasil JSON ke storan sendiri (cth: fail{' '}
@@ -319,7 +320,7 @@ export default function ApiGuidePanel({ idToken }) {
 }`}
               </pre>
               <div className="text-body-secondary">
-                <i className="bi bi-lock-fill text-success me-1"></i>
+                <Icon name="lock-fill" className="text-success me-1" />
                 <strong>Privasi Terjamin:</strong> Emel, no. telefon, nombor IC, dan nota peribadi tidak pernah dipulangkan. Cache pelayan ditetapkan selama 5 minit. Key salah memulangkan <code>status: 401</code>; melebihi had memulangkan <code>status: 429</code>.
               </div>
             </div>

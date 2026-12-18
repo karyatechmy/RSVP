@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminAdjustUserPoints, adminSyncRsvpUsers, adminUpdateUserProfile } from '../lib/api';
 import PaginationBar from './PaginationBar';
+import Icon from './Icon';
 
 const USERS_PAGE_SIZE = 10;
 
@@ -142,7 +143,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         <div className="col-sm-6 col-xl-3">
           <div className="info-box shadow-sm mb-0">
             <span className="info-box-icon text-bg-primary">
-              <i className="bi bi-people-fill"></i>
+              <Icon name="people-fill" />
             </span>
             <div className="info-box-content">
               <span className="info-box-text">Peserta Unik Berdaftar</span>
@@ -153,7 +154,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         <div className="col-sm-6 col-xl-3">
           <div className="info-box shadow-sm mb-0">
             <span className="info-box-icon text-bg-success">
-              <i className="bi bi-layers-fill"></i>
+              <Icon name="layers-fill" />
             </span>
             <div className="info-box-content">
               <span className="info-box-text">Masuk Pelbagai Acara (2+)</span>
@@ -164,7 +165,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         <div className="col-sm-6 col-xl-3">
           <div className="info-box shadow-sm mb-0">
             <span className="info-box-icon text-bg-info">
-              <i className="bi bi-bar-chart-steps"></i>
+              <Icon name="bar-chart-steps" />
             </span>
             <div className="info-box-content">
               <span className="info-box-text">Purata Acara / Peserta</span>
@@ -175,7 +176,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
         <div className="col-sm-6 col-xl-3">
           <div className="info-box shadow-sm mb-0">
             <span className="info-box-icon text-bg-warning">
-              <i className="bi bi-trophy-fill"></i>
+              <Icon name="trophy-fill" />
             </span>
             <div className="info-box-content">
               <span className="info-box-text">Maks Acara Disertai</span>
@@ -189,7 +190,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
       <div className="card card-primary card-outline">
         <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
           <h3 className="card-title mb-0">
-            <i className="bi bi-person-lines-fill me-2"></i>
+            <Icon name="person-lines-fill" className="me-2" />
             Direktori Peserta &amp; Bilangan Acara Disertai ({filteredUsers.length})
           </h3>
           <div className="d-flex flex-wrap align-items-center gap-2 ms-auto">
@@ -203,7 +204,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
               {syncingUsers ? (
                 <span className="spinner-border spinner-border-sm me-1"></span>
               ) : (
-                <i className="bi bi-arrow-repeat me-1"></i>
+                <Icon name="arrow-repeat" className="me-1" />
               )}
               Segerak ke Table Users
             </button>
@@ -291,7 +292,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                       <td className="font-monospace">{u.attendee_phone || '—'}</td>
                       <td className="text-center">
                         <span className="badge text-bg-warning">
-                          <i className="bi bi-star-fill me-1"></i>
+                          <Icon name="star-fill" className="me-1" />
                           {u.total_points || 0}
                         </span>
                       </td>
@@ -331,7 +332,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                             className="btn btn-outline-secondary btn-sm py-0 px-2"
                             title="Edit Profil & Tambah Mata"
                           >
-                            <i className="bi bi-pencil-square me-1"></i>
+                            <Icon name="pencil-square" className="me-1" />
                             Edit / Mata
                           </button>
                           <button
@@ -339,7 +340,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
                             onClick={() => setSelectedUser(u)}
                             className="btn btn-outline-primary btn-sm py-0 px-2"
                           >
-                            <i className="bi bi-eye me-1"></i>
+                            <Icon name="eye" className="me-1" />
                             Acara
                           </button>
                         </div>
@@ -458,7 +459,7 @@ export default function UserParticipationPanel({ idToken, users, analytics, onUs
 
                 <form onSubmit={handleAdjustPoints} className="border-top pt-3">
                   <h6 className="fw-bold small mb-2">
-                    <i className="bi bi-star-fill text-warning me-1"></i>
+                    <Icon name="star-fill" className="text-warning me-1" />
                     Tambah / Laras Mata Ganjaran
                   </h6>
                   <div className="row g-2 align-items-end">

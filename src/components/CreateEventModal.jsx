@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { slugifyEventId } from '../lib/calendar';
+import Icon from './Icon';
 
 export default function CreateEventModal({
   speakers = [],
@@ -151,7 +152,7 @@ export default function CreateEventModal({
                   onClick={() => setIsMultiDay(false)}
                   className={`btn ${!isMultiDay ? 'btn-primary' : 'btn-outline-secondary'}`}
                 >
-                  <i className="bi bi-calendar-event me-1"></i>
+                  <Icon name="calendar-event" className="me-1" />
                   1 Hari
                 </button>
                 <button
@@ -159,7 +160,7 @@ export default function CreateEventModal({
                   onClick={() => setIsMultiDay(true)}
                   className={`btn ${isMultiDay ? 'btn-primary' : 'btn-outline-secondary'}`}
                 >
-                  <i className="bi bi-calendar-range me-1"></i>
+                  <Icon name="calendar-range" className="me-1" />
                   Lebih Sehari
                 </button>
               </div>
@@ -254,7 +255,7 @@ export default function CreateEventModal({
               </label>
               <div className="input-group">
                 <span className="input-group-text">
-                  <i className="bi bi-geo-alt-fill text-danger"></i>
+                  <Icon name="geo-alt-fill" className="text-danger" />
                 </span>
                 <input
                   type="url"
@@ -404,7 +405,7 @@ export default function CreateEventModal({
               />
               <label className="form-check-label small" htmlFor="autoReplyWaCheck">
                 <strong className="d-block text-success-emphasis">
-                  <i className="bi bi-whatsapp me-1"></i>
+                  <Icon name="whatsapp" className="me-1" />
                   Auto-Reply WhatsApp (Wasapla.org)
                 </strong>
                 <span className="text-body-secondary">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { adminUpdateSpeakerTopicType, adminVoteTopic } from '../lib/api';
+import Icon from './Icon';
 
 export default function TopicVotingPanel({
   idToken,
@@ -207,7 +208,7 @@ export default function TopicVotingPanel({
                           rel="noopener noreferrer"
                           className="btn btn-outline-primary btn-sm py-0 px-2"
                         >
-                          <i className="bi bi-file-earmark-slides me-1"></i>Slides
+                          <Icon name="file-earmark-slides" className="me-1" />Slides
                         </a>
                       )}
                       {t.presentation_video_url && (
@@ -217,7 +218,7 @@ export default function TopicVotingPanel({
                           rel="noopener noreferrer"
                           className="btn btn-outline-danger btn-sm py-0 px-2"
                         >
-                          <i className="bi bi-play-btn me-1"></i>Video
+                          <Icon name="play-btn" className="me-1" />Video
                         </a>
                       )}
                       {t.poster_url && (
@@ -227,7 +228,7 @@ export default function TopicVotingPanel({
                           rel="noopener noreferrer"
                           className="btn btn-outline-secondary btn-sm py-0 px-2"
                         >
-                          <i className="bi bi-image me-1"></i>Poster
+                          <Icon name="image" className="me-1" />Poster
                         </a>
                       )}
                     </div>
@@ -235,7 +236,7 @@ export default function TopicVotingPanel({
                     <div className="mt-auto border-top pt-3">
                       {isKhas ? (
                         <div className="alert alert-warning py-2 px-3 small mb-0">
-                          <i className="bi bi-star-fill me-1"></i>
+                          <Icon name="star-fill" className="me-1" />
                           Topik bertanda <strong>KHAS</strong> tidak memerlukan undian dan terus dipaparkan di halaman acara.
                         </div>
                       ) : (
@@ -265,7 +266,7 @@ export default function TopicVotingPanel({
                           {roster.length > 0 && (
                             <div className="border rounded bg-body-tertiary p-2 mb-2">
                               <div className="small fw-semibold mb-1 text-body-secondary">
-                                <i className="bi bi-people-fill me-1"></i>
+                                <Icon name="people-fill" className="me-1" />
                                 Senarai Panel &amp; Admin ({votedCount}/{eligibleCount} telah mengundi)
                               </div>
                               <div className="d-flex flex-column gap-1" style={{ maxHeight: 150, overflowY: 'auto' }}>
@@ -334,7 +335,7 @@ export default function TopicVotingPanel({
                                 votes.myVote === 'APPROVE' ? 'btn-success' : 'btn-outline-success'
                               }`}
                             >
-                              <i className="bi bi-hand-thumbs-up me-1"></i>
+                              <Icon name="hand-thumbs-up" className="me-1" />
                               Setuju
                             </button>
                             <button
@@ -345,7 +346,7 @@ export default function TopicVotingPanel({
                                 votes.myVote === 'REJECT' ? 'btn-danger' : 'btn-outline-danger'
                               }`}
                             >
-                              <i className="bi bi-hand-thumbs-down me-1"></i>
+                              <Icon name="hand-thumbs-down" className="me-1" />
                               Tidak Setuju
                             </button>
                           </div>

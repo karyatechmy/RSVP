@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
+import Icon from './Icon';
 
 export default function QrCameraScanner({ onScan, onClose }) {
   const videoRef = useRef(null);
@@ -95,7 +96,7 @@ export default function QrCameraScanner({ onScan, onClose }) {
         </div>
       )}
       <button type="button" onClick={onClose} className="btn btn-outline-secondary btn-sm w-100">
-        <i className="bi bi-x-circle me-1"></i>
+        <Icon name="x-circle" className="me-1" />
         Tutup Kamera
       </button>
     </div>

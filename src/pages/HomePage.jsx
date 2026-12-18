@@ -4,6 +4,7 @@ import { listPublicEvents } from '../lib/api';
 import { hasApiConfig, hasGoogleConfig } from '../lib/config';
 import { formatEventSchedule, slugifyEventId, sortEventsByNearestDate } from '../lib/calendar';
 import { HOME_FAQS, applyHomeSeo } from '../lib/seo';
+import Icon from '../components/Icon';
 
 const PUBLIC_EVENTS_CACHE_KEY = 'rsvp_public_events_v1';
 
@@ -26,13 +27,32 @@ export default function HomePage() {
   useEffect(() => {
     if (!hasApiConfig()) return;
     let active = true;
-    if (events.length === 0) setLoadingEvents(true);
+    let liveResolved = false;
+    let hasShownCache = events.length > 0;
+
+    if (events.length === 0) {
+      setLoadingEvents(true);
+      fetch('./events-cache.json', { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!active || liveResolved) return;
+          if (data?.ok && Array.isArray(data.events) && data.events.length > 0) {
+            hasShownCache = true;
+            setEvents(sortEventsByNearestDate(data.events));
+            setLoadingEvents(false);
+          }
+        })
+        .catch(() => {});
+    }
+
     listPublicEvents()
       .then((res) => {
         if (!active) return;
+        liveResolved = true;
         const list = sortEventsByNearestDate(res.events || []);
         setEvents(list);
         setBackendOutdated(false);
+        setFetchError('');
         try {
           sessionStorage.setItem(PUBLIC_EVENTS_CACHE_KEY, JSON.stringify(list));
         } catch {}
@@ -43,7 +63,7 @@ export default function HomePage() {
         if (msg.includes('Unknown GET action')) {
           setBackendOutdated(true);
           setFetchError('');
-        } else if (events.length === 0) {
+        } else if (!hasShownCache) {
           setFetchError(msg);
         }
       })
@@ -79,7 +99,7 @@ export default function HomePage() {
           {(!hasApiConfig() || !hasGoogleConfig()) && (
             <div className="alert alert-warning text-start small mb-4">
               <div className="fw-semibold mb-1">
-                <i className="bi bi-exclamation-triangle me-1"></i>
+                <Icon name="exclamation-triangle" className="me-1" />
                 Konfigurasi Persekitaran Belum Lengkap
               </div>
               <div>
@@ -94,7 +114,7 @@ export default function HomePage() {
             <div className="col-sm-8 col-md-7">
               <div className="input-group">
                 <span className="input-group-text">
-                  <i className="bi bi-hash"></i>
+                  <Icon name="hash" />
                 </span>
                 <input
                   type="text"
@@ -108,7 +128,7 @@ export default function HomePage() {
             <div className="col-sm-auto">
               <button type="submit" className="btn btn-primary w-100">
                 Buka Acara
-                <i className="bi bi-arrow-right ms-1"></i>
+                <Icon name="arrow-right" className="ms-1" />
               </button>
             </div>
           </form>
@@ -119,20 +139,39 @@ export default function HomePage() {
 
       <div className="d-flex align-items-center justify-content-between mb-3">
         <h2 className="h5 fw-bold mb-0">
-          <i className="bi bi-calendar-event me-2 text-primary"></i>
+          <Icon name="calendar-event" className="me-2 text-primary" />
           Acara Dibuka untuk RSVP
         </h2>
         <span className="badge text-bg-secondary">{events.length} Acara</span>
       </div>
 
       {loadingEvents ? (
-        <div className="text-center py-5 text-body-secondary">
-          <div className="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-          Memuatkan senarai acara...
+        <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" aria-busy="true" aria-label="Memuatkan senarai acara">
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="col">
+              <div className="card h-100 shadow-sm placeholder-glow">
+                <div className="card-img-top event-banner-16x9 bg-secondary-subtle placeholder"></div>
+                <div className="card-body d-flex flex-column">
+                  <div className="d-flex justify-content-between align-items-center mb-2">
+                    <span className="placeholder col-3 rounded"></span>
+                    <span className="placeholder col-4 rounded"></span>
+                  </div>
+                  <h5 className="card-title placeholder col-9 mb-2"></h5>
+                  <p className="card-text placeholder col-11 mb-3"></p>
+                  <div className="small mb-3 mt-auto">
+                    <div className="placeholder col-8 mb-1"></div>
+                    <div className="placeholder col-6 mb-1"></div>
+                    <div className="placeholder col-5"></div>
+                  </div>
+                  <span className="btn btn-primary disabled placeholder col-12 btn-sm"></span>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       ) : backendOutdated ? (
         <div className="alert alert-info small">
-          <i className="bi bi-info-circle me-2"></i>
+          <Icon name="info-circle" className="me-2" />
           Senarai acara automatik memerlukan versi terkini <code>backend/Code.gs</code> di Google Apps Script.
           Anda masih boleh membuka acara terus menggunakan ID acara di atas.
         </div>
@@ -141,20 +180,24 @@ export default function HomePage() {
       ) : events.length === 0 ? (
         <div className="card">
           <div className="card-body text-center py-5 text-body-secondary">
-            <i className="bi bi-calendar-x fs-2 d-block mb-2"></i>
+            <Icon name="calendar-x" className="fs-2 d-block mb-2" />
             Tiada acara aktif ditemui buat masa ini. Gunakan ID acara terus di atas jika anda mempunyai pautan khas.
           </div>
         </div>
       ) : (
         <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-          {events.map((ev) => (
+          {events.map((ev, idx) => (
             <div key={ev.event_id} className="col">
               <div className="card h-100 shadow-sm">
                 {ev.image_url && (
                   <img
                     src={ev.image_url}
                     alt={ev.event_name}
-                    loading="lazy"
+                    width="640"
+                    height="360"
+                    loading={idx < 2 ? 'eager' : 'lazy'}
+                    fetchpriority={idx === 0 ? 'high' : undefined}
+                    decoding="async"
                     className="card-img-top event-banner-16x9"
                   />
                 )}
@@ -172,25 +215,25 @@ export default function HomePage() {
                   <div className="small text-body-secondary mb-3 mt-auto">
                     {ev.event_date && (
                       <div>
-                        <i className="bi bi-calendar3 me-1"></i>
+                        <Icon name="calendar3" className="me-1" />
                         {formatEventSchedule(ev)}
                       </div>
                     )}
                     {ev.location && (
                       <div className="text-truncate">
-                        <i className="bi bi-geo-alt me-1"></i>
+                        <Icon name="geo-alt" className="me-1" />
                         {ev.location}
                       </div>
                     )}
                     <div className="mt-1">
-                      <i className="bi bi-people me-1"></i>
+                      <Icon name="people" className="me-1" />
                       {ev.counts?.going || 0} Hadir
                       {ev.max_capacity > 0 ? ` / ${ev.max_capacity} maks` : ''}
                     </div>
                   </div>
                   <Link to={`/event/${ev.event_id}`} className="btn btn-primary btn-sm w-100">
                     Daftar / RSVP
-                    <i className="bi bi-box-arrow-in-right ms-1"></i>
+                    <Icon name="box-arrow-in-right" className="ms-1" />
                   </Link>
                 </div>
               </div>
@@ -207,7 +250,7 @@ export default function HomePage() {
           <div className="card shadow-sm h-100">
             <div className="card-body p-4">
               <h2 className="h5 fw-bold mb-2">
-                <i className="bi bi-info-circle-fill text-primary me-2"></i>
+                <Icon name="info-circle-fill" className="text-primary me-2" />
                 Tentang RSVP Portal Malaysia
               </h2>
               <p className="small text-body-secondary mb-3">
@@ -217,21 +260,21 @@ export default function HomePage() {
               </p>
               <ul className="list-unstyled small mb-0">
                 <li className="mb-2 d-flex align-items-start gap-2">
-                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <Icon name="check-circle-fill" className="text-success mt-1" />
                   <span>
                     <strong>Google SSO &amp; Emel:</strong> Pengesahan pantas dengan integrasi terus
                     ke Google Calendar.
                   </span>
                 </li>
                 <li className="mb-2 d-flex align-items-start gap-2">
-                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <Icon name="check-circle-fill" className="text-success mt-1" />
                   <span>
                     <strong>Kod QR &amp; WhatsApp Automatik:</strong> Check-in lokasi majlis, mata
                     ganjaran peserta, dan pengesahan Wasapla.org.
                   </span>
                 </li>
                 <li className="d-flex align-items-start gap-2">
-                  <i className="bi bi-check-circle-fill text-success mt-1"></i>
+                  <Icon name="check-circle-fill" className="text-success mt-1" />
                   <span>
                     <strong>Pengurusan Penceramah:</strong> Pautan jemputan selamat untuk tajuk,
                     Google Slides, video, dan poster.
@@ -244,7 +287,7 @@ export default function HomePage() {
 
         <div className="col-lg-7">
           <h2 className="h5 fw-bold mb-3">
-            <i className="bi bi-question-circle-fill text-primary me-2"></i>
+            <Icon name="question-circle-fill" className="text-primary me-2" />
             Soalan Lazim (FAQ)
           </h2>
           <div className="accordion shadow-sm" id="rsvpFaqAccordion">

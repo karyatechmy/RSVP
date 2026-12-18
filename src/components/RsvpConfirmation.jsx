@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { buildGoogleCalendarUrl, formatEventSchedule } from '../lib/calendar';
+import Icon from './Icon';
 
 const STATUS_BADGES = {
   GOING: {
@@ -27,11 +28,11 @@ export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onE
     <div className="card shadow-sm">
       <div className="card-body p-4 p-md-5 text-center">
         <div className="mb-3">
-          <i className="bi bi-check-circle-fill text-success" style={{ fontSize: '3rem' }}></i>
+          <Icon name="check-circle-fill" className="text-success" style={{ fontSize: '3rem' }} />
         </div>
 
         <span className={`badge ${badge.badgeClass} mb-2 px-3 py-2`}>
-          <i className={`bi ${badge.icon} me-1`}></i>
+          <Icon name={badge.icon.replace(/^bi-/, '')} className="me-1" />
           Status RSVP: {badge.label}
         </span>
 
@@ -46,7 +47,7 @@ export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onE
 
         {waAutoSent && (
           <div className="alert alert-success d-inline-flex align-items-center gap-2 py-1 px-3 small mb-3">
-            <i className="bi bi-whatsapp"></i>
+            <Icon name="whatsapp" />
             <span>Pengesahan WhatsApp telah dihantar ke {rsvp.attendee_phone}</span>
           </div>
         )}
@@ -55,13 +56,13 @@ export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onE
           <h6 className="fw-bold mb-2">{event.event_name}</h6>
           {(event.event_date || event.event_time) && (
             <div className="small text-body-secondary mb-1">
-              <i className="bi bi-clock me-2"></i>
+              <Icon name="clock" className="me-2" />
               {formatEventSchedule(event) || event.event_time}
             </div>
           )}
           {event.location && (
             <div className="small text-body-secondary mb-1">
-              <i className="bi bi-geo-alt me-2"></i>
+              <Icon name="geo-alt" className="me-2" />
               {event.location}
             </div>
           )}
@@ -79,15 +80,15 @@ export default function RsvpConfirmation({ event, rsvp, updated, waAutoSent, onE
             rel="noopener noreferrer"
             className="btn btn-primary"
           >
-            <i className="bi bi-calendar-plus me-2"></i>
+            <Icon name="calendar-plus" className="me-2" />
             Tambah ke Google Calendar
           </a>
           <button type="button" onClick={onEdit} className="btn btn-outline-secondary">
-            <i className="bi bi-pencil-square me-2"></i>
+            <Icon name="pencil-square" className="me-2" />
             Ubah RSVP
           </button>
           <Link to="/" className="btn btn-outline-dark">
-            <i className="bi bi-grid me-2"></i>
+            <Icon name="grid" className="me-2" />
             Lihat Acara Lain
           </Link>
         </div>

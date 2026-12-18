@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { exportRsvpsToCsv } from '../lib/calendar';
 import { adminSendWasapla } from '../lib/api';
 import { AttendeeAvatar } from './AttendeeAvatarStack';
+import Icon from './Icon';
 
 const DEFAULT_SELECTED_TEMPLATE =
   'Tahniah {name}! Penyertaan anda telah *TERPILIH* untuk *{event}*.\nTarikh: {date} • {time}\nLokasi: {location}\n\nJumpa anda di sana!';
@@ -103,7 +104,7 @@ export default function AttendeeListModal({
                 onClick={() => exportRsvpsToCsv(event.event_id, filtered)}
                 className="btn btn-outline-secondary btn-sm"
               >
-                <i className="bi bi-download me-1"></i>
+                <Icon name="download" className="me-1" />
                 Eksport CSV
               </button>
               <button type="button" className="btn-close" aria-label="Tutup" onClick={onClose}></button>
@@ -130,7 +131,7 @@ export default function AttendeeListModal({
             <div className="bg-success-subtle border-bottom px-3 py-3">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <span className="small fw-semibold text-success-emphasis">
-                  <i className="bi bi-whatsapp me-1"></i>
+                  <Icon name="whatsapp" className="me-1" />
                   {selectedIds.length} peserta dipilih
                 </span>
                 <button
@@ -142,7 +143,7 @@ export default function AttendeeListModal({
                   {sending ? (
                     <span className="spinner-border spinner-border-sm me-1"></span>
                   ) : (
-                    <i className="bi bi-send me-1"></i>
+                    <Icon name="send" className="me-1" />
                   )}
                   Hantar WhatsApp ({selectedIds.length})
                 </button>
@@ -263,7 +264,7 @@ export default function AttendeeListModal({
                                   className="badge text-bg-success"
                                   title={`Dihantar pada ${r.wa_sent_at}`}
                                 >
-                                  <i className="bi bi-check2-all me-1"></i>Sent
+                                  <Icon name="check2-all" className="me-1" />Sent
                                 </span>
                               )}
                               <button
@@ -272,7 +273,7 @@ export default function AttendeeListModal({
                                 onClick={() => handleSendWhatsApp([r.rsvp_id])}
                                 className="btn btn-outline-success btn-sm py-0 px-2"
                               >
-                                <i className="bi bi-send me-1"></i>
+                                <Icon name="send" className="me-1" />
                                 {r.wa_sent_at ? 'Hantar Semula' : 'Hantar WA'}
                               </button>
                             </div>

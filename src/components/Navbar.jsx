@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasApiConfig, hasGoogleConfig, USER_SESSION_KEY } from '../lib/config';
 import { decodeJwtPayload } from '../lib/calendar';
+import Icon from './Icon';
 
 function getSessionUser() {
   const token = sessionStorage.getItem(USER_SESSION_KEY);
@@ -63,7 +64,7 @@ export default function Navbar() {
     <nav className="navbar navbar-expand-md navbar-dark bg-dark border-bottom border-secondary-subtle sticky-top">
       <div className="container">
         <Link to="/" className="navbar-brand d-flex align-items-center gap-2 fw-semibold">
-          <i className="bi bi-calendar2-check-fill text-primary"></i>
+          <Icon name="calendar2-check-fill" className="text-primary" />
           <span>RSVP Portal</span>
         </Link>
 
@@ -84,7 +85,7 @@ export default function Navbar() {
                 location.pathname.startsWith('/login') ? 'btn-primary' : 'btn-outline-light'
               }`}
             >
-              <i className="bi bi-box-arrow-in-right me-1"></i>
+              <Icon name="box-arrow-in-right" className="me-1" />
               Login
             </Link>
           ) : (
@@ -132,7 +133,7 @@ export default function Navbar() {
                     onClick={() => setMenuOpen(false)}
                     className="dropdown-item small py-2"
                   >
-                    <i className="bi bi-person-circle me-2 text-primary"></i>
+                    <Icon name="person-circle" className="me-2 text-primary" />
                     Profil &amp; QR Kenalan
                   </Link>
                   <div className="dropdown-divider my-1"></div>
@@ -141,7 +142,7 @@ export default function Navbar() {
                     onClick={handleLogout}
                     className="dropdown-item small py-2 text-danger"
                   >
-                    <i className="bi bi-box-arrow-right me-2"></i>
+                    <Icon name="box-arrow-right" className="me-2" />
                     Log Keluar
                   </button>
                 </div>
