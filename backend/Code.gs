@@ -46,6 +46,9 @@ var HEADERS = {
     'created_at',
     'image_url',
     'auto_reply_wa',
+    'extra_link',
+    'wa_autoreply_template',
+    'wa_blast_template',
     'speakers',
   ],
   RSVPs: [
@@ -181,12 +184,11 @@ function setupDatabase() {
  */
 function doGet(e) {
   var params = (e && e.parameter) || {};
-  var cb = params.callback || '';
   try {
     var action = params.action || 'health';
 
     if (action === 'health') {
-      return jsonResponse_({ ok: true, service: 'Multi-Event RSVP SaaS API', timestamp: new Date().toISOString() }, cb);
+      return jsonResponse_({ ok: true, service: 'Multi-Event RSVP SaaS API', timestamp: new Date().toISOString() });
     }
 
     var ss = getSpreadsheet_();
@@ -195,44 +197,44 @@ function doGet(e) {
     if (action === 'getEvent' || action === 'apiEvent') {
       var eventId = (params.eventId || '').trim();
       if (!eventId) {
-        return jsonResponse_({ ok: false, error: 'Missing required parameter: eventId' }, cb);
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: eventId' });
       }
-      return jsonResponse_(handleGetEvent_(ss, eventId), cb);
+      return jsonResponse_(handleGetEvent_(ss, eventId));
     }
 
     if (action === 'listPublicEvents' || action === 'apiEvents') {
       var limit = parseInt(params.limit, 10) || 0;
-      return jsonResponse_(handleListPublicEvents_(ss, limit), cb);
+      return jsonResponse_(handleListPublicEvents_(ss, limit));
     }
 
     if (action === 'apiSpeakers') {
       var speakerId = (params.speakerId || '').trim();
-      return jsonResponse_(handleApiSpeakers_(ss, speakerId), cb);
+      return jsonResponse_(handleApiSpeakers_(ss, speakerId));
     }
 
     if (action === 'apiProfile') {
       var userId = (params.userId || '').trim();
       if (!userId) {
-        return jsonResponse_({ ok: false, error: 'Missing required parameter: userId' }, cb);
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: userId' });
       }
-      return jsonResponse_(handleApiPublicProfile_(ss, userId), cb);
+      return jsonResponse_(handleApiPublicProfile_(ss, userId));
     }
 
     if (action === 'publicRsvp' || action === 'apiPublicRsvp') {
-      return jsonResponse_(handlePublicRsvpExport_(ss, params), cb);
+      return jsonResponse_(handlePublicRsvpExport_(ss, params));
     }
 
     if (action === 'getSpeakerInvite') {
       var inviteToken = (params.token || '').trim();
       if (!inviteToken) {
-        return jsonResponse_({ ok: false, error: 'Missing required parameter: token' }, cb);
+        return jsonResponse_({ ok: false, error: 'Missing required parameter: token' });
       }
-      return jsonResponse_(handleGetSpeakerInvite_(ss, inviteToken), cb);
+      return jsonResponse_(handleGetSpeakerInvite_(ss, inviteToken));
     }
 
-    return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action }, cb);
+    return jsonResponse_({ ok: false, error: 'Unknown GET action: ' + action });
   } catch (err) {
-    return jsonResponse_({ ok: false, error: err.message || 'Internal server error' }, cb);
+    return jsonResponse_({ ok: false, error: err.message || 'Internal server error' });
   }
 }
 
@@ -1150,7 +1152,10 @@ function handleSubmitRsvp_(ss, body) {
   // Auto-reply WhatsApp via Wasapla.org if enabled on this event
   if (parseBool_(eventRow.auto_reply_wa) && hasWasaplaConfig_() && attendeePhone) {
     try {
-      var autoMsg = buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus);
+      var customAutoTpl = String(eventRow.wa_autoreply_template || '').trim();
+      var autoMsg = customAutoTpl
+        ? applyMessageTemplate_(customAutoTpl, eventRow, attendeeName, rsvpStatus)
+        : buildDefaultRsvpMessage_(eventRow, attendeeName, rsvpStatus);
       sendWasaplaMessage_(attendeePhone, autoMsg);
       waSentAt = nowIso;
       waAutoSent = true;
@@ -1253,6 +1258,9 @@ function handleAdminPreviewEvent_(ss, body) {
       created_by: String(eventRow.created_by || ''),
       image_url: String(eventRow.image_url || ''),
       auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
+      extra_link: String(eventRow.extra_link || ''),
+      wa_autoreply_template: String(eventRow.wa_autoreply_template || ''),
+      wa_blast_template: String(eventRow.wa_blast_template || ''),
       speakers: resolveEventSpeakers_(eventRow.speakers, speakersData.map),
     },
     counts: stats.counts,
@@ -1318,6 +1326,9 @@ function handleAdminGetDashboard_(ss, body) {
       created_at: String(ev.created_at || ''),
       image_url: String(ev.image_url || ''),
       auto_reply_wa: parseBool_(ev.auto_reply_wa),
+      extra_link: String(ev.extra_link || ''),
+      wa_autoreply_template: String(ev.wa_autoreply_template || ''),
+      wa_blast_template: String(ev.wa_blast_template || ''),
       speaker_ids: parseSpeakerIds_(ev.speakers),
       speakers: resolveEventSpeakers_(ev.speakers, speakersData.map),
       counts: countsByEvent[id] || { going: 0, maybe: 0, notGoing: 0, total: 0 },
@@ -1403,6 +1414,9 @@ function handleAdminCreateEvent_(ss, body) {
   var imageUrl = String(payload.image_url || '').trim();
   var mapsUrl = String(payload.maps_url || '').trim();
   var autoReplyWa = parseBool_(payload.auto_reply_wa);
+  var extraLink = String(payload.extra_link || '').trim();
+  var waAutoreplyTemplate = String(payload.wa_autoreply_template || '').trim();
+  var waBlastTemplate = String(payload.wa_blast_template || '').trim();
   var speakerIds = parseSpeakerIds_(payload.speakers);
   var nowIso = new Date().toISOString();
 
@@ -1425,6 +1439,9 @@ function handleAdminCreateEvent_(ss, body) {
     created_at: nowIso,
     image_url: imageUrl,
     auto_reply_wa: autoReplyWa ? 'TRUE' : 'FALSE',
+    extra_link: extraLink,
+    wa_autoreply_template: waAutoreplyTemplate,
+    wa_blast_template: waBlastTemplate,
     speakers: JSON.stringify(speakerIds),
   };
 
@@ -1497,6 +1514,18 @@ function handleAdminUpdateEvent_(ss, body) {
     updates.auto_reply_wa = parseBool_(updates.auto_reply_wa) ? 'TRUE' : 'FALSE';
   }
 
+  if (updates.extra_link !== undefined) {
+    updates.extra_link = String(updates.extra_link || '').trim();
+  }
+
+  if (updates.wa_autoreply_template !== undefined) {
+    updates.wa_autoreply_template = String(updates.wa_autoreply_template || '').trim();
+  }
+
+  if (updates.wa_blast_template !== undefined) {
+    updates.wa_blast_template = String(updates.wa_blast_template || '').trim();
+  }
+
   if (updates.speakers !== undefined) {
     updates.speakers = JSON.stringify(parseSpeakerIds_(updates.speakers));
   }
@@ -1515,6 +1544,9 @@ function handleAdminUpdateEvent_(ss, body) {
     'status',
     'image_url',
     'auto_reply_wa',
+    'extra_link',
+    'wa_autoreply_template',
+    'wa_blast_template',
     'speakers',
   ];
 
@@ -1632,8 +1664,10 @@ function handleAdminSendWasapla_(ss, body) {
         continue;
       }
 
-      var msg = customMessage
-        ? applyMessageTemplate_(customMessage, eventRow, name, status)
+      var savedBlastTpl = String(eventRow.wa_blast_template || '').trim();
+      var effectiveTemplate = customMessage || savedBlastTpl;
+      var msg = effectiveTemplate
+        ? applyMessageTemplate_(effectiveTemplate, eventRow, name, status)
         : buildSelectedMessage_(eventRow, name);
 
       try {
@@ -2788,7 +2822,8 @@ function applyMessageTemplate_(template, eventRow, attendeeName, rsvpStatus) {
     .replace(/\{date\}/gi, dateDisplay)
     .replace(/\{time\}/gi, timeDisplay)
     .replace(/\{location\}/gi, String(eventRow.location || ''))
-    .replace(/\{status\}/gi, rsvpStatus);
+    .replace(/\{status\}/gi, rsvpStatus)
+    .replace(/\{link\}/gi, String(eventRow.extra_link || ''));
 }
 
 /* ============================================================================
@@ -2952,7 +2987,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v8';
+  var schemaCacheKey = 'db_schema_ready_v9';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -3057,15 +3092,9 @@ function withLock_(fn) {
   }
 }
 
-function jsonResponse_(obj, callback) {
-  var json = JSON.stringify(obj);
-  if (callback && /^[a-zA-Z_$][0-9a-zA-Z_$.]*$/.test(String(callback))) {
-    return ContentService
-      .createTextOutput(callback + '(' + json + ');')
-      .setMimeType(ContentService.MimeType.JAVASCRIPT);
-  }
+function jsonResponse_(obj) {
   return ContentService
-    .createTextOutput(json)
+    .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 

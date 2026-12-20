@@ -1104,6 +1104,14 @@ export default function AdminPage() {
             loading={loadingRsvps}
             wasaplaConfigured={wasaplaConfigured}
             onRsvpsUpdated={setRsvps}
+            onEventUpdated={(eventId, updates) => {
+              setEvents((prev) =>
+                prev.map((ev) => (ev.event_id === eventId ? { ...ev, ...updates } : ev))
+              );
+              setSelectedEventForRsvps((prev) =>
+                prev && prev.event_id === eventId ? { ...prev, ...updates } : prev
+              );
+            }}
             onClose={() => setSelectedEventForRsvps(null)}
           />
         )}

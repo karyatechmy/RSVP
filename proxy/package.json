@@ -1,0 +1,13 @@
+{
+  "name": "rsvp-cors-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Strict CORS reverse proxy for Google Apps Script RSVP API on Google Cloud Run",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

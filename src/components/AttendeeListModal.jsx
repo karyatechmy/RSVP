@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { exportRsvpsToCsv } from '../lib/calendar';
-import { adminSendWasapla } from '../lib/api';
+import { adminSendWasapla, adminUpdateEvent } from '../lib/api';
 import { AttendeeAvatar } from './AttendeeAvatarStack';
 import Icon from './Icon';
-
-const DEFAULT_SELECTED_TEMPLATE =
-  'Tahniah {name}! Penyertaan anda telah *TERPILIH* untuk *{event}*.\nTarikh: {date} • {time}\nLokasi: {location}\n\nJumpa anda di sana!';
+import WhatsAppTemplateEditor, { DEFAULT_BLAST_TEMPLATE } from './WhatsAppTemplateEditor';
 
 export default function AttendeeListModal({
   idToken,
@@ -14,11 +12,16 @@ export default function AttendeeListModal({
   loading,
   wasaplaConfigured,
   onRsvpsUpdated,
+  onEventUpdated,
   onClose,
 }) {
   const [filter, setFilter] = useState('ALL');
   const [selectedIds, setSelectedIds] = useState([]);
-  const [messageTemplate, setMessageTemplate] = useState(DEFAULT_SELECTED_TEMPLATE);
+  const [messageTemplate, setMessageTemplate] = useState(
+    () => (event?.wa_blast_template || '').trim() || DEFAULT_BLAST_TEMPLATE
+  );
+  const [showEditor, setShowEditor] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState('');
 
@@ -88,6 +91,25 @@ export default function AttendeeListModal({
     }
   }
 
+  async function handleSaveTemplateToEvent() {
+    setSavingTemplate(true);
+    setSendFeedback('');
+    try {
+      const cleaned = messageTemplate.trim();
+      await adminUpdateEvent(idToken, event.event_id, { wa_blast_template: cleaned });
+      if (onEventUpdated) {
+        onEventUpdated(event.event_id, { wa_blast_template: cleaned });
+      }
+      setSendFeedback('Templat WhatsApp berjaya disimpan ke acara ini.');
+    } catch (err) {
+      setSendFeedback(`Ralat simpan templat: ${err.message || 'Gagal menyimpan templat'}`);
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
+  const isEditorVisible = showEditor || selectedIds.length > 0;
+
   return (
     <div className="modal d-block modal-backdrop-react" tabIndex="-1" role="dialog" aria-modal="true">
       <div className="modal-dialog modal-xl modal-dialog-scrollable my-4">
@@ -122,42 +144,70 @@ export default function AttendeeListModal({
                 {tab.replace('_', ' ')}
               </button>
             ))}
-            <span className="ms-auto small text-body-secondary">
-              Memaparkan {filtered.length} daripada {rsvps.length} respons
-            </span>
+            <div className="ms-auto d-flex align-items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowEditor((prev) => !prev)}
+                className={`btn btn-sm ${isEditorVisible ? 'btn-success' : 'btn-outline-success'}`}
+              >
+                <Icon name="whatsapp" className="me-1" />
+                Editor Mesej WA
+              </button>
+              <span className="small text-body-secondary">
+                Memaparkan {filtered.length} daripada {rsvps.length} respons
+              </span>
+            </div>
           </div>
 
-          {selectedIds.length > 0 && (
+          {isEditorVisible && (
             <div className="bg-success-subtle border-bottom px-3 py-3">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <span className="small fw-semibold text-success-emphasis">
                   <Icon name="whatsapp" className="me-1" />
-                  {selectedIds.length} peserta dipilih
+                  {selectedIds.length > 0
+                    ? `${selectedIds.length} peserta dipilih untuk penghantaran pukal`
+                    : 'Editor Mesej WhatsApp Acara (digunakan untuk penghantaran individu & pukal)'}
                 </span>
-                <button
-                  type="button"
-                  disabled={sending}
-                  onClick={() => handleSendWhatsApp(selectedIds)}
-                  className="btn btn-success btn-sm"
-                >
-                  {sending ? (
-                    <span className="spinner-border spinner-border-sm me-1"></span>
-                  ) : (
-                    <Icon name="send" className="me-1" />
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingTemplate}
+                    onClick={handleSaveTemplateToEvent}
+                    className="btn btn-outline-success bg-white btn-sm"
+                  >
+                    {savingTemplate && (
+                      <span className="spinner-border spinner-border-sm me-1"></span>
+                    )}
+                    Simpan Templat ke Acara
+                  </button>
+                  {selectedIds.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleSendWhatsApp(selectedIds)}
+                      className="btn btn-success btn-sm"
+                    >
+                      {sending ? (
+                        <span className="spinner-border spinner-border-sm me-1"></span>
+                      ) : (
+                        <Icon name="send" className="me-1" />
+                      )}
+                      Hantar WhatsApp ({selectedIds.length})
+                    </button>
                   )}
-                  Hantar WhatsApp ({selectedIds.length})
-                </button>
+                </div>
               </div>
-              <textarea
-                rows={2}
-                className="form-control form-control-sm"
+              <WhatsAppTemplateEditor
+                label="Templat Mesej WhatsApp"
+                mode="blast"
                 value={messageTemplate}
-                onChange={(e) => setMessageTemplate(e.target.value)}
+                onChange={setMessageTemplate}
+                eventData={event}
+                sampleName={filtered[0]?.attendee_name || rsvps[0]?.attendee_name || 'Ahmad'}
+                sampleStatus={filtered[0]?.rsvp_status || rsvps[0]?.rsvp_status || 'GOING'}
+                rows={3}
+                compact
               />
-              <div className="form-text text-success-emphasis">
-                Pemboleh ubah: <code>{'{name}'}</code>, <code>{'{event}'}</code>,{' '}
-                <code>{'{date}'}</code>, <code>{'{time}'}</code>, <code>{'{location}'}</code>
-              </div>
             </div>
           )}
 

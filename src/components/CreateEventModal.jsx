@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { slugifyEventId } from '../lib/calendar';
 import Icon from './Icon';
+import WhatsAppTemplateEditor from './WhatsAppTemplateEditor';
 
 export default function CreateEventModal({
   speakers = [],
@@ -22,6 +23,7 @@ export default function CreateEventModal({
   const [eventEndTime, setEventEndTime] = useState(initialEvent?.event_end_time || '');
   const [location, setLocation] = useState(initialEvent?.location || '');
   const [mapsUrl, setMapsUrl] = useState(initialEvent?.maps_url || '');
+  const [extraLink, setExtraLink] = useState(initialEvent?.extra_link || '');
   const [imageUrl, setImageUrl] = useState(initialEvent?.image_url || '');
   const [description, setDescription] = useState(initialEvent?.description || '');
   const [selectedSpeakers, setSelectedSpeakers] = useState(() => {
@@ -37,6 +39,12 @@ export default function CreateEventModal({
   );
   const [status, setStatus] = useState(initialEvent?.status || 'ACTIVE');
   const [autoReplyWa, setAutoReplyWa] = useState(Boolean(initialEvent?.auto_reply_wa));
+  const [waAutoreplyTemplate, setWaAutoreplyTemplate] = useState(
+    initialEvent?.wa_autoreply_template || ''
+  );
+  const [waBlastTemplate, setWaBlastTemplate] = useState(
+    initialEvent?.wa_blast_template || ''
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -70,6 +78,7 @@ export default function CreateEventModal({
         event_end_time: eventEndTime,
         location: location.trim(),
         maps_url: mapsUrl.trim(),
+        extra_link: extraLink.trim(),
         image_url: imageUrl.trim(),
         description: description.trim(),
         speakers: selectedSpeakers,
@@ -77,6 +86,8 @@ export default function CreateEventModal({
         max_capacity: Number(maxCapacity) || 0,
         status,
         auto_reply_wa: autoReplyWa,
+        wa_autoreply_template: waAutoreplyTemplate.trim(),
+        wa_blast_template: waBlastTemplate.trim(),
       };
       if (!isEdit) {
         payload.event_id = eventId.trim() || slugifyEventId(eventName);
@@ -269,6 +280,27 @@ export default function CreateEventModal({
 
             <div className="mb-3">
               <label className="form-label small fw-semibold">
+                Pautan Tambahan Acara{' '}
+                <span className="text-body-secondary fw-normal">
+                  (pilihan — Group WhatsApp / Zoom / Meet, digunakan sebagai <code>{'{link}'}</code>)
+                </span>
+              </label>
+              <div className="input-group">
+                <span className="input-group-text">
+                  <Icon name="link-45deg" className="text-primary" />
+                </span>
+                <input
+                  type="url"
+                  className="form-control"
+                  value={extraLink}
+                  onChange={(e) => setExtraLink(e.target.value)}
+                  placeholder="https://chat.whatsapp.com/... atau https://meet.google.com/..."
+                />
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label small fw-semibold">
                 Kehadiran / Speaker <span className="text-body-secondary fw-normal">(pilihan)</span>
               </label>
               {speakers.length === 0 ? (
@@ -395,7 +427,7 @@ export default function CreateEventModal({
               </div>
             </div>
 
-            <div className="form-check p-3 bg-success-subtle border border-success-subtle rounded">
+            <div className="form-check p-3 bg-success-subtle border border-success-subtle rounded mb-3">
               <input
                 id="autoReplyWaCheck"
                 type="checkbox"
@@ -412,6 +444,48 @@ export default function CreateEventModal({
                   Hantar pengesahan WhatsApp secara automatik ke nombor peserta sejurus RSVP berjaya.
                 </span>
               </label>
+            </div>
+
+            {autoReplyWa && (
+              <div className="mb-3">
+                <WhatsAppTemplateEditor
+                  label="Templat Auto-Reply RSVP"
+                  description="Dihantar secara automatik sebaik sahaja peserta menghantar RSVP."
+                  mode="autoreply"
+                  value={waAutoreplyTemplate}
+                  onChange={setWaAutoreplyTemplate}
+                  allowClearToDefault
+                  eventData={{
+                    event_name: eventName,
+                    event_date: eventDate,
+                    event_end_date: isMultiDay ? eventEndDate : '',
+                    event_time: eventTime,
+                    event_end_time: eventEndTime,
+                    location,
+                    extra_link: extraLink,
+                  }}
+                />
+              </div>
+            )}
+
+            <div className="mb-2">
+              <WhatsAppTemplateEditor
+                label="Templat WhatsApp Blast / Terpilih"
+                description="Digunakan apabila menghantar hebahan WhatsApp kepada peserta dari senarai peserta."
+                mode="blast"
+                value={waBlastTemplate}
+                onChange={setWaBlastTemplate}
+                allowClearToDefault
+                eventData={{
+                  event_name: eventName,
+                  event_date: eventDate,
+                  event_end_date: isMultiDay ? eventEndDate : '',
+                  event_time: eventTime,
+                  event_end_time: eventEndTime,
+                  location,
+                  extra_link: extraLink,
+                }}
+              />
             </div>
           </div>
 

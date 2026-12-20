@@ -54,16 +54,18 @@ export async function getSpeakerInvite(token) {
 }
 
 /**
- * Shared POST helper for Google Apps Script.
- * Uses `text/plain;charset=utf-8` so browsers do not send CORS preflight OPTIONS.
+ * Shared POST helper for RSVP API.
+ * Uses `application/json` when talking to the CORS reverse proxy,
+ * and falls back to `text/plain;charset=utf-8` only for direct GAS URLs.
  */
 async function postAction(action, payload = {}) {
   const baseUrl = assertApiUrl();
+  const isDirectGas = /^https:\/\/script\.google(usercontent)?\.com\//i.test(baseUrl);
   const res = await fetch(baseUrl, {
     method: 'POST',
     redirect: 'follow',
     headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
+      'Content-Type': isDirectGas ? 'text/plain;charset=utf-8' : 'application/json;charset=utf-8',
     },
     body: JSON.stringify({ action, ...payload }),
   });
