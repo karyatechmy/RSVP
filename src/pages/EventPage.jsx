@@ -15,6 +15,57 @@ const RSVP_OPTIONS = [
   { value: 'NOT_GOING', label: "Tidak Hadir (Can't Go)", icon: 'bi-x-circle-fill', btnClass: 'btn-outline-secondary', activeClass: 'btn-secondary' },
 ];
 
+function StarRatingControl({ ratingInfo, myRating, canVote, busy, onRate }) {
+  const [hoverStar, setHoverStar] = useState(0);
+  const count = ratingInfo?.count || 0;
+  const avg = ratingInfo?.avg || 0;
+  const activeStar = hoverStar || myRating || 0;
+
+  return (
+    <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+      <span className="badge text-bg-light border text-dark">
+        <Icon name="star-fill" className="text-warning me-1" />
+        {count > 0 ? `${avg} (${count} undian)` : 'Belum ada undian'}
+      </span>
+      {canVote && (
+        <div className="d-flex flex-column align-items-end">
+          <div
+            className="d-inline-flex align-items-center gap-1"
+            onMouseLeave={() => setHoverStar(0)}
+          >
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                disabled={busy}
+                onMouseEnter={() => setHoverStar(star)}
+                onClick={() => onRate(star)}
+                className="btn btn-link p-0 border-0 lh-1"
+                title={`Beri ${star} bintang`}
+                aria-label={`Beri ${star} bintang`}
+              >
+                <Icon
+                  name="star-fill"
+                  className={
+                    star <= activeStar
+                      ? 'text-warning fs-6'
+                      : 'text-secondary opacity-25 fs-6'
+                  }
+                />
+              </button>
+            ))}
+          </div>
+          {myRating > 0 && (
+            <span className="text-success fw-semibold" style={{ fontSize: '0.7rem' }}>
+              Undian anda: {myRating}/5
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function EventPage() {
   const { eventId } = useParams();
 
@@ -48,10 +99,10 @@ export default function EventPage() {
   const [confirmation, setConfirmation] = useState(null);
 
   const [products, setProducts] = useState([]);
-  const [speakerVoteCounts, setSpeakerVoteCounts] = useState({});
-  const [productVoteCounts, setProductVoteCounts] = useState({});
-  const [mySpeakerVotes, setMySpeakerVotes] = useState([]);
-  const [myProductVotes, setMyProductVotes] = useState([]);
+  const [speakerRatings, setSpeakerRatings] = useState({});
+  const [productRatings, setProductRatings] = useState({});
+  const [mySpeakerRatings, setMySpeakerRatings] = useState({});
+  const [myProductRatings, setMyProductRatings] = useState({});
   const [hasCheckedIn, setHasCheckedIn] = useState(false);
   const [loadingVoteStatus, setLoadingVoteStatus] = useState(false);
   const [votingKey, setVotingKey] = useState('');
@@ -69,8 +120,8 @@ export default function EventPage() {
         if (cached?.event) {
           setEvent(cached.event);
           setProducts(cached.event?.products || []);
-          setSpeakerVoteCounts(cached.speakerVoteCounts || {});
-          setProductVoteCounts(cached.productVoteCounts || {});
+          setSpeakerRatings(cached.speakerRatings || {});
+          setProductRatings(cached.productRatings || {});
           setCounts(cached.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
           setAttendeesPreview(cached.attendeesPreview || []);
           setAuthTab(cached.event?.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
@@ -122,8 +173,8 @@ export default function EventPage() {
       liveResolved = true;
       setEvent(res.event);
       setProducts(res.event?.products || []);
-      setSpeakerVoteCounts(res.speakerVoteCounts || {});
-      setProductVoteCounts(res.productVoteCounts || {});
+      setSpeakerRatings(res.speakerRatings || {});
+      setProductRatings(res.productRatings || {});
       setCounts(res.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
       setAttendeesPreview(res.attendeesPreview || []);
       if (res.event?.auth_mode === 'EMAIL_ONLY') {
@@ -136,8 +187,8 @@ export default function EventPage() {
           cacheKey,
           JSON.stringify({
             event: res.event,
-            speakerVoteCounts: res.speakerVoteCounts || {},
-            productVoteCounts: res.productVoteCounts || {},
+            speakerRatings: res.speakerRatings || {},
+            productRatings: res.productRatings || {},
             counts: res.counts,
             attendeesPreview: res.attendeesPreview,
           })
@@ -183,8 +234,8 @@ export default function EventPage() {
   useEffect(() => {
     if (!idToken || !eventId || isPreview) {
       setHasCheckedIn(false);
-      setMySpeakerVotes([]);
-      setMyProductVotes([]);
+      setMySpeakerRatings({});
+      setMyProductRatings({});
       return;
     }
     let active = true;
@@ -194,10 +245,10 @@ export default function EventPage() {
         if (!active) return;
         setHasCheckedIn(Boolean(res.hasCheckedIn));
         if (Array.isArray(res.products)) setProducts(res.products);
-        if (res.speakerVoteCounts) setSpeakerVoteCounts(res.speakerVoteCounts);
-        if (res.productVoteCounts) setProductVoteCounts(res.productVoteCounts);
-        setMySpeakerVotes(res.mySpeakerVotes || []);
-        setMyProductVotes(res.myProductVotes || []);
+        if (res.speakerRatings) setSpeakerRatings(res.speakerRatings);
+        if (res.productRatings) setProductRatings(res.productRatings);
+        setMySpeakerRatings(res.mySpeakerRatings || {});
+        setMyProductRatings(res.myProductRatings || {});
       })
       .catch(() => {})
       .finally(() => {
@@ -208,17 +259,17 @@ export default function EventPage() {
     };
   }, [idToken, eventId, isPreview]);
 
-  async function handleAttendeeVote(targetType, targetId) {
+  async function handleAttendeeVote(targetType, targetId, rating) {
     if (!idToken || !event?.event_id) return;
     const key = `${targetType}:${targetId}`;
     setVotingKey(key);
     setVoteError('');
     try {
-      const res = await userVoteAttendeeItem(idToken, event.event_id, targetType, targetId);
-      setSpeakerVoteCounts(res.speakerVoteCounts || {});
-      setProductVoteCounts(res.productVoteCounts || {});
-      setMySpeakerVotes(res.mySpeakerVotes || []);
-      setMyProductVotes(res.myProductVotes || []);
+      const res = await userVoteAttendeeItem(idToken, event.event_id, targetType, targetId, rating);
+      setSpeakerRatings(res.speakerRatings || {});
+      setProductRatings(res.productRatings || {});
+      setMySpeakerRatings(res.mySpeakerRatings || {});
+      setMyProductRatings(res.myProductRatings || {});
       try {
         sessionStorage.removeItem(`rsvp_event_${event.event_id}`);
       } catch {}
@@ -464,38 +515,15 @@ export default function EventPage() {
                                 <div className="text-body-secondary small">{sp.bio}</div>
                               )}
                             </div>
-                            <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
-                              <span className="badge text-bg-light border text-dark">
-                                <Icon name="hand-thumbs-up-fill" className="text-primary me-1" />
-                                {speakerVoteCounts[sp.speaker_id] || 0} Undian
-                              </span>
-                              {hasCheckedIn && (
-                                <button
-                                  type="button"
-                                  disabled={votingKey === `SPEAKER:${sp.speaker_id}`}
-                                  onClick={() => handleAttendeeVote('SPEAKER', sp.speaker_id)}
-                                  className={`btn btn-sm py-0 px-2 ${
-                                    mySpeakerVotes.includes(sp.speaker_id)
-                                      ? 'btn-success'
-                                      : 'btn-outline-primary'
-                                  }`}
-                                >
-                                  {votingKey === `SPEAKER:${sp.speaker_id}` ? (
-                                    <span className="spinner-border spinner-border-sm" role="status"></span>
-                                  ) : mySpeakerVotes.includes(sp.speaker_id) ? (
-                                    <>
-                                      <Icon name="check-lg" className="me-1" />
-                                      Diundi
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Icon name="hand-thumbs-up" className="me-1" />
-                                      Undi
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
+                            {(sp.topic_type || 'VOTE').toUpperCase() !== 'KHAS' && (
+                              <StarRatingControl
+                                ratingInfo={speakerRatings[sp.speaker_id]}
+                                myRating={mySpeakerRatings[sp.speaker_id] || 0}
+                                canVote={hasCheckedIn}
+                                busy={votingKey === `SPEAKER:${sp.speaker_id}`}
+                                onRate={(star) => handleAttendeeVote('SPEAKER', sp.speaker_id, star)}
+                              />
+                            )}
                           </div>
 
                           {(sp.presentation_title ||
@@ -601,8 +629,6 @@ export default function EventPage() {
 
                   <div className="row g-2">
                     {products.map((prod) => {
-                      const vCount = productVoteCounts[prod.product_id] || 0;
-                      const isVoted = myProductVotes.includes(prod.product_id);
                       const isBusy = votingKey === `PRODUCT:${prod.product_id}`;
                       return (
                         <div key={prod.product_id} className="col-12">
@@ -645,36 +671,13 @@ export default function EventPage() {
                                 )}
                               </div>
                             </div>
-                            <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
-                              <span className="badge text-bg-light border text-dark">
-                                <Icon name="hand-thumbs-up-fill" className="text-primary me-1" />
-                                {vCount} Undian
-                              </span>
-                              {hasCheckedIn && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleAttendeeVote('PRODUCT', prod.product_id)}
-                                  className={`btn btn-sm py-0 px-2 ${
-                                    isVoted ? 'btn-success' : 'btn-outline-primary'
-                                  }`}
-                                >
-                                  {isBusy ? (
-                                    <span className="spinner-border spinner-border-sm" role="status"></span>
-                                  ) : isVoted ? (
-                                    <>
-                                      <Icon name="check-lg" className="me-1" />
-                                      Diundi
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Icon name="hand-thumbs-up" className="me-1" />
-                                      Undi
-                                    </>
-                                  )}
-                                </button>
-                              )}
-                            </div>
+                            <StarRatingControl
+                              ratingInfo={productRatings[prod.product_id]}
+                              myRating={myProductRatings[prod.product_id] || 0}
+                              canVote={hasCheckedIn}
+                              busy={isBusy}
+                              onRate={(star) => handleAttendeeVote('PRODUCT', prod.product_id, star)}
+                            />
                           </div>
                         </div>
                       );

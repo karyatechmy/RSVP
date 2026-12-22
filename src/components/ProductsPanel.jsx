@@ -209,9 +209,11 @@ export default function ProductsPanel({
                             </span>
                           </td>
                           <td className="text-center">
-                            <span className="badge text-bg-primary">
-                              <Icon name="hand-thumbs-up-fill" className="me-1" />
-                              {prod.vote_count || 0}
+                            <span className="badge text-bg-light border text-dark">
+                              <Icon name="star-fill" className="text-warning me-1" />
+                              {prod.vote_count > 0
+                                ? `${prod.avg_rating || 0} (${prod.vote_count})`
+                                : '0'}
                             </span>
                           </td>
                           <td>

@@ -196,8 +196,8 @@ export function getEventVoteStatus(idToken, eventId) {
   return postAction('getEventVoteStatus', { idToken, eventId });
 }
 
-export function userVoteAttendeeItem(idToken, eventId, targetType, targetId) {
-  return postAction('userVoteAttendeeItem', { idToken, eventId, targetType, targetId });
+export function userVoteAttendeeItem(idToken, eventId, targetType, targetId, rating) {
+  return postAction('userVoteAttendeeItem', { idToken, eventId, targetType, targetId, rating });
 }
 
 export function adminAddProduct(idToken, product) {
