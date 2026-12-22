@@ -17,6 +17,7 @@ const AnalyticsCharts = lazy(() => import('../components/AnalyticsCharts'));
 const AdminManagementPanel = lazy(() => import('../components/AdminManagementPanel'));
 const UserParticipationPanel = lazy(() => import('../components/UserParticipationPanel'));
 const SpeakersPanel = lazy(() => import('../components/SpeakersPanel'));
+const ProductsPanel = lazy(() => import('../components/ProductsPanel'));
 const TopicVotingPanel = lazy(() => import('../components/TopicVotingPanel'));
 const EventQrModal = lazy(() => import('../components/EventQrModal'));
 const ApiGuidePanel = lazy(() => import('../components/ApiGuidePanel'));
@@ -79,6 +80,7 @@ export default function AdminPage() {
   const [admins, setAdmins] = useState([]);
   const [users, setUsers] = useState([]);
   const [speakers, setSpeakers] = useState([]);
+  const [products, setProducts] = useState([]);
   const [speakerInvites, setSpeakerInvites] = useState([]);
   const [topics, setTopics] = useState([]);
   const [specialQRs, setSpecialQRs] = useState([]);
@@ -124,6 +126,7 @@ export default function AdminPage() {
     setAdmins(res.admins || []);
     setUsers(res.users || []);
     setSpeakers(res.speakers || []);
+    setProducts(res.products || []);
     setSpeakerInvites(res.speakerInvites || []);
     setTopics(res.topics || []);
     setSpecialQRs(res.specialQRs || []);
@@ -359,7 +362,9 @@ export default function AdminPage() {
           ? 'Peserta & Pelbagai Acara'
           : activeTab === 'speakers'
             ? 'Speaker & Jemputan'
-            : activeTab === 'topics'
+            : activeTab === 'products'
+              ? 'Produk & Undian Peserta'
+              : activeTab === 'topics'
               ? 'Undian Topik'
               : activeTab === 'api'
                 ? 'API & Panduan Eksport'
@@ -503,6 +508,23 @@ export default function AdminPage() {
                           Speaker &amp; Jemputan
                           <span className="nav-badge badge text-bg-success">
                             {isSuperAdmin ? speakers.length : speakerInvites.length}
+                          </span>
+                        </p>
+                      </button>
+                    </li>
+
+                    <li className="nav-item">
+                      <button
+                        type="button"
+                        onClick={() => selectNavTab('products')}
+                        className={`nav-link w-100 text-start border-0 bg-transparent ${activeTab === 'products' ? 'active' : ''
+                          }`}
+                      >
+                        <Icon name="stars" className="nav-icon" />
+                        <p>
+                          Produk &amp; Undian
+                          <span className="nav-badge badge text-bg-warning">
+                            {products.length}
                           </span>
                         </p>
                       </button>
@@ -1023,6 +1045,18 @@ export default function AdminPage() {
                     invites={speakerInvites}
                     onSpeakersUpdated={(updated) => setSpeakers(updated)}
                     onInvitesUpdated={(updated) => setSpeakerInvites(updated)}
+                  />
+                </Suspense>
+              )}
+
+              {/* TAB 4B: PRODUCTS & ATTENDEE VOTING */}
+              {activeTab === 'products' && (
+                <Suspense fallback={<div className="p-4 text-center small text-body-secondary">Memuatkan...</div>}>
+                  <ProductsPanel
+                    idToken={idToken}
+                    events={events}
+                    products={products}
+                    onProductsUpdated={(updated) => setProducts(updated)}
                   />
                 </Suspense>
               )}

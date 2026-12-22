@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { adminPreviewEvent, getEvent, submitRsvp } from '../lib/api';
+import { adminPreviewEvent, getEvent, getEventVoteStatus, submitRsvp, userVoteAttendeeItem } from '../lib/api';
 import { decodeJwtPayload, formatEventSchedule } from '../lib/calendar';
 import { applyEventSeo } from '../lib/seo';
 import GoogleSignInButton from '../components/GoogleSignInButton';
@@ -47,6 +47,16 @@ export default function EventPage() {
   const [submitError, setSubmitError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
 
+  const [products, setProducts] = useState([]);
+  const [speakerVoteCounts, setSpeakerVoteCounts] = useState({});
+  const [productVoteCounts, setProductVoteCounts] = useState({});
+  const [mySpeakerVotes, setMySpeakerVotes] = useState([]);
+  const [myProductVotes, setMyProductVotes] = useState([]);
+  const [hasCheckedIn, setHasCheckedIn] = useState(false);
+  const [loadingVoteStatus, setLoadingVoteStatus] = useState(false);
+  const [votingKey, setVotingKey] = useState('');
+  const [voteError, setVoteError] = useState('');
+
   const fetchEvent = useCallback(async () => {
     const cacheKey = `rsvp_event_${eventId}`;
     let hasCached = false;
@@ -58,6 +68,9 @@ export default function EventPage() {
         const cached = JSON.parse(cachedRaw);
         if (cached?.event) {
           setEvent(cached.event);
+          setProducts(cached.event?.products || []);
+          setSpeakerVoteCounts(cached.speakerVoteCounts || {});
+          setProductVoteCounts(cached.productVoteCounts || {});
           setCounts(cached.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
           setAttendeesPreview(cached.attendeesPreview || []);
           setAuthTab(cached.event?.auth_mode === 'EMAIL_ONLY' ? 'EMAIL' : 'GOOGLE');
@@ -108,6 +121,9 @@ export default function EventPage() {
       const res = await getEvent(eventId);
       liveResolved = true;
       setEvent(res.event);
+      setProducts(res.event?.products || []);
+      setSpeakerVoteCounts(res.speakerVoteCounts || {});
+      setProductVoteCounts(res.productVoteCounts || {});
       setCounts(res.counts || { going: 0, maybe: 0, notGoing: 0, total: 0 });
       setAttendeesPreview(res.attendeesPreview || []);
       if (res.event?.auth_mode === 'EMAIL_ONLY') {
@@ -120,6 +136,8 @@ export default function EventPage() {
           cacheKey,
           JSON.stringify({
             event: res.event,
+            speakerVoteCounts: res.speakerVoteCounts || {},
+            productVoteCounts: res.productVoteCounts || {},
             counts: res.counts,
             attendeesPreview: res.attendeesPreview,
           })
@@ -161,6 +179,55 @@ export default function EventPage() {
       applyEventSeo(event);
     }
   }, [event]);
+
+  useEffect(() => {
+    if (!idToken || !eventId || isPreview) {
+      setHasCheckedIn(false);
+      setMySpeakerVotes([]);
+      setMyProductVotes([]);
+      return;
+    }
+    let active = true;
+    setLoadingVoteStatus(true);
+    getEventVoteStatus(idToken, eventId)
+      .then((res) => {
+        if (!active) return;
+        setHasCheckedIn(Boolean(res.hasCheckedIn));
+        if (Array.isArray(res.products)) setProducts(res.products);
+        if (res.speakerVoteCounts) setSpeakerVoteCounts(res.speakerVoteCounts);
+        if (res.productVoteCounts) setProductVoteCounts(res.productVoteCounts);
+        setMySpeakerVotes(res.mySpeakerVotes || []);
+        setMyProductVotes(res.myProductVotes || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingVoteStatus(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [idToken, eventId, isPreview]);
+
+  async function handleAttendeeVote(targetType, targetId) {
+    if (!idToken || !event?.event_id) return;
+    const key = `${targetType}:${targetId}`;
+    setVotingKey(key);
+    setVoteError('');
+    try {
+      const res = await userVoteAttendeeItem(idToken, event.event_id, targetType, targetId);
+      setSpeakerVoteCounts(res.speakerVoteCounts || {});
+      setProductVoteCounts(res.productVoteCounts || {});
+      setMySpeakerVotes(res.mySpeakerVotes || []);
+      setMyProductVotes(res.myProductVotes || []);
+      try {
+        sessionStorage.removeItem(`rsvp_event_${event.event_id}`);
+      } catch {}
+    } catch (err) {
+      setVoteError(err.message || 'Gagal merekodkan undian.');
+    } finally {
+      setVotingKey('');
+    }
+  }
 
   const handleGoogleSuccess = useCallback((credential, profile) => {
     sessionStorage.setItem(USER_SESSION_KEY, credential);
@@ -397,6 +464,38 @@ export default function EventPage() {
                                 <div className="text-body-secondary small">{sp.bio}</div>
                               )}
                             </div>
+                            <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                              <span className="badge text-bg-light border text-dark">
+                                <Icon name="hand-thumbs-up-fill" className="text-primary me-1" />
+                                {speakerVoteCounts[sp.speaker_id] || 0} Undian
+                              </span>
+                              {hasCheckedIn && (
+                                <button
+                                  type="button"
+                                  disabled={votingKey === `SPEAKER:${sp.speaker_id}`}
+                                  onClick={() => handleAttendeeVote('SPEAKER', sp.speaker_id)}
+                                  className={`btn btn-sm py-0 px-2 ${
+                                    mySpeakerVotes.includes(sp.speaker_id)
+                                      ? 'btn-success'
+                                      : 'btn-outline-primary'
+                                  }`}
+                                >
+                                  {votingKey === `SPEAKER:${sp.speaker_id}` ? (
+                                    <span className="spinner-border spinner-border-sm" role="status"></span>
+                                  ) : mySpeakerVotes.includes(sp.speaker_id) ? (
+                                    <>
+                                      <Icon name="check-lg" className="me-1" />
+                                      Diundi
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Icon name="hand-thumbs-up" className="me-1" />
+                                      Undi
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           {(sp.presentation_title ||
@@ -455,6 +554,126 @@ export default function EventPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {products.length > 0 && (
+                <div className="border-top pt-3 mb-3">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h2 className="h6 fw-bold mb-0">
+                      <Icon name="stars" className="text-warning me-1" />
+                      Produk &amp; Undian Peserta Hadir
+                    </h2>
+                    {hasCheckedIn && (
+                      <span className="badge text-bg-success">
+                        <Icon name="check-circle-fill" className="me-1" />
+                        Layak Mengundi (Hadir)
+                      </span>
+                    )}
+                  </div>
+
+                  {voteError && (
+                    <div className="alert alert-danger py-2 small mb-2">{voteError}</div>
+                  )}
+
+                  {!googleUser ? (
+                    <div className="alert alert-light border small d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                      <span>
+                        Log masuk Google &amp; Check-In di acara ini untuk mengundi Speaker &amp; Produk.
+                      </span>
+                      <Link to={`/checkin/${event.event_id}`} className="btn btn-outline-primary btn-sm">
+                        <Icon name="qr-code-scan" className="me-1" />
+                        Check-In Acara
+                      </Link>
+                    </div>
+                  ) : !loadingVoteStatus && !hasCheckedIn ? (
+                    <div className="alert alert-info py-2 small d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                      <span>
+                        Hanya peserta yang telah <strong>Check-In kehadiran</strong> boleh mengundi Speaker &amp; Produk.
+                      </span>
+                      <Link to={`/checkin/${event.event_id}`} className="btn btn-primary btn-sm">
+                        <Icon name="qr-code-scan" className="me-1" />
+                        Check-In Sekarang
+                      </Link>
+                    </div>
+                  ) : null}
+
+                  <div className="row g-2">
+                    {products.map((prod) => {
+                      const vCount = productVoteCounts[prod.product_id] || 0;
+                      const isVoted = myProductVotes.includes(prod.product_id);
+                      const isBusy = votingKey === `PRODUCT:${prod.product_id}`;
+                      return (
+                        <div key={prod.product_id} className="col-12">
+                          <div className="p-3 border rounded bg-body-tertiary d-flex align-items-center justify-content-between gap-3">
+                            <div className="d-flex align-items-center gap-3 min-w-0">
+                              {prod.image_url ? (
+                                <img
+                                  src={prod.image_url}
+                                  alt={prod.name}
+                                  className="rounded border object-fit-cover flex-shrink-0"
+                                  style={{ width: 48, height: 48 }}
+                                />
+                              ) : (
+                                <span
+                                  className="rounded bg-warning-subtle text-warning-emphasis border d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                  style={{ width: 48, height: 48 }}
+                                >
+                                  <Icon name="award-fill" className="fs-5" />
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <div className="fw-bold small">{prod.name}</div>
+                                {prod.description && (
+                                  <div className="text-body-secondary small">{prod.description}</div>
+                                )}
+                                {prod.url && (
+                                  <a
+                                    href={prod.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="small text-decoration-none"
+                                  >
+                                    Lihat Produk <Icon name="box-arrow-up-right" className="ms-1" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                            <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                              <span className="badge text-bg-light border text-dark">
+                                <Icon name="hand-thumbs-up-fill" className="text-primary me-1" />
+                                {vCount} Undian
+                              </span>
+                              {hasCheckedIn && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleAttendeeVote('PRODUCT', prod.product_id)}
+                                  className={`btn btn-sm py-0 px-2 ${
+                                    isVoted ? 'btn-success' : 'btn-outline-primary'
+                                  }`}
+                                >
+                                  {isBusy ? (
+                                    <span className="spinner-border spinner-border-sm" role="status"></span>
+                                  ) : isVoted ? (
+                                    <>
+                                      <Icon name="check-lg" className="me-1" />
+                                      Diundi
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Icon name="hand-thumbs-up" className="me-1" />
+                                      Undi
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

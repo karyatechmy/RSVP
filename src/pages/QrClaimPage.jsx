@@ -119,9 +119,10 @@ export default function QrClaimPage({ mode }) {
                     {(result.event?.event_id || result.qr?.event_id) && (
                       <Link
                         to={`/event/${result.event?.event_id || result.qr?.event_id}`}
-                        className="btn btn-outline-secondary btn-sm"
+                        className="btn btn-outline-primary btn-sm"
                       >
-                        Halaman Acara
+                        <Icon name="hand-thumbs-up" className="me-1" />
+                        Undi Speaker &amp; Produk
                       </Link>
                     )}
                   </div>

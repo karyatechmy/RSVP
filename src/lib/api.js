@@ -191,3 +191,23 @@ export function userClaimSpecialQr(idToken, qrId) {
 export function userVoteTopic(idToken, speakerId, vote, comment) {
   return postAction('userVoteTopic', { idToken, speakerId, vote, comment });
 }
+
+export function getEventVoteStatus(idToken, eventId) {
+  return postAction('getEventVoteStatus', { idToken, eventId });
+}
+
+export function userVoteAttendeeItem(idToken, eventId, targetType, targetId) {
+  return postAction('userVoteAttendeeItem', { idToken, eventId, targetType, targetId });
+}
+
+export function adminAddProduct(idToken, product) {
+  return postAction('adminAddProduct', { idToken, product });
+}
+
+export function adminToggleProduct(idToken, productId, status) {
+  return postAction('adminToggleProduct', { idToken, productId, status });
+}
+
+export function adminRemoveProduct(idToken, productId) {
+  return postAction('adminRemoveProduct', { idToken, productId });
+}
