@@ -194,6 +194,11 @@ export default function ProductsPanel({
                         <tr key={prod.product_id}>
                           <td>
                             <div className="fw-bold">{prod.name}</div>
+                            {prod.speaker_name && (
+                              <div className="text-primary" style={{ fontSize: '0.75rem' }}>
+                                Dari Speaker: {prod.speaker_name}
+                              </div>
+                            )}
                             {prod.description && (
                               <div className="text-body-secondary">{prod.description}</div>
                             )}
@@ -219,27 +224,33 @@ export default function ProductsPanel({
                             </span>
                           </td>
                           <td className="text-end">
-                            <div className="btn-group btn-group-sm">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleToggle(prod)}
-                                className={`btn ${
-                                  isActive ? 'btn-outline-secondary' : 'btn-outline-success'
-                                }`}
-                              >
-                                {isActive ? 'Nyahaktif' : 'Aktifkan'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleRemove(prod)}
-                                className="btn btn-outline-danger"
-                                title="Padam produk"
-                              >
-                                <Icon name="trash" />
-                              </button>
-                            </div>
+                            {prod.source === 'SPEAKER' ? (
+                              <span className="badge text-bg-light border text-body-secondary">
+                                Auto (Speaker)
+                              </span>
+                            ) : (
+                              <div className="btn-group btn-group-sm">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleToggle(prod)}
+                                  className={`btn ${
+                                    isActive ? 'btn-outline-secondary' : 'btn-outline-success'
+                                  }`}
+                                >
+                                  {isActive ? 'Nyahaktif' : 'Aktifkan'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleRemove(prod)}
+                                  className="btn btn-outline-danger"
+                                  title="Padam produk"
+                                >
+                                  <Icon name="trash" />
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );

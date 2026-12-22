@@ -1055,7 +1055,8 @@ function handleGetEvent_(ss, eventId) {
   var stats = getEventStatsAndPreview_(ss, eventId);
   var speakersData = getSpeakersMap_(ss);
   var topicApprovalMap = getTopicApprovalMap_(ss, speakersData.list);
-  var eventProducts = getProductsList_(ss, true, eventId);
+  var publicSpeakers = resolvePublicEventSpeakers_(eventRow.speakers, speakersData.map, topicApprovalMap);
+  var eventProducts = getCombinedEventProducts_(ss, eventId, publicSpeakers);
   var voteStats = buildAttendeeVoteStats_(ss, eventId, '');
 
   var result = {
@@ -1075,7 +1076,7 @@ function handleGetEvent_(ss, eventId) {
       status: String(eventRow.status || 'ACTIVE'),
       image_url: String(eventRow.image_url || ''),
       auto_reply_wa: parseBool_(eventRow.auto_reply_wa),
-      speakers: resolvePublicEventSpeakers_(eventRow.speakers, speakersData.map, topicApprovalMap),
+      speakers: publicSpeakers,
       products: eventProducts,
     },
     speakerVoteCounts: voteStats.speakerVoteCounts,
@@ -4269,8 +4270,77 @@ function getProductsList_(ss, onlyActive, eventId) {
   return list;
 }
 
+function buildEventSpeakerProducts_(eventSpeakers) {
+  var list = [];
+  if (!Array.isArray(eventSpeakers)) return list;
+  for (var i = 0; i < eventSpeakers.length; i++) {
+    var sp = eventSpeakers[i];
+    var presTitle = String(sp.presentation_title || '').trim();
+    if (!presTitle) continue;
+    list.push({
+      product_id: 'speaker:' + sp.speaker_id,
+      name: presTitle,
+      description: String(sp.presentation_description || '').trim(),
+      image_url: String(sp.poster_url || sp.image_url || '').trim(),
+      url: String(sp.presentation_slide_url || sp.presentation_video_url || '').trim(),
+      event_id: '',
+      status: 'ACTIVE',
+      source: 'SPEAKER',
+      speaker_id: sp.speaker_id,
+      speaker_name: String(sp.name || ''),
+    });
+  }
+  return list;
+}
+
+function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
+  var speakerProducts = buildEventSpeakerProducts_(publicSpeakers);
+  var manualProducts = getProductsList_(ss, true, eventId);
+  var seenNames = {};
+  var combined = [];
+  for (var i = 0; i < speakerProducts.length; i++) {
+    var spProd = speakerProducts[i];
+    seenNames[spProd.name.toLowerCase()] = true;
+    combined.push(spProd);
+  }
+  for (var j = 0; j < manualProducts.length; j++) {
+    var mProd = manualProducts[j];
+    if (seenNames[mProd.name.toLowerCase()]) continue;
+    mProd.source = 'MANUAL';
+    combined.push(mProd);
+  }
+  return combined;
+}
+
 function getProductsWithVoteCounts_(ss) {
-  var products = getProductsList_(ss, false, '');
+  var manualProducts = getProductsList_(ss, false, '');
+  var speakersData = getSpeakersMap_(ss);
+  var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
+  var approvedSpeakers = [];
+  for (var s = 0; s < speakersData.list.length; s++) {
+    var sp = speakersData.list[s];
+    var presTitle = String(sp.presentation_title || '').trim();
+    if (!presTitle) continue;
+    var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
+    var st = approvalMap && approvalMap[sp.speaker_id];
+    if (topicType === 'KHAS' || (st && st.is_approved)) {
+      approvedSpeakers.push(sp);
+    }
+  }
+  var speakerProducts = buildEventSpeakerProducts_(approvedSpeakers);
+
+  var products = [];
+  var seenNames = {};
+  for (var a = 0; a < speakerProducts.length; a++) {
+    seenNames[speakerProducts[a].name.toLowerCase()] = true;
+    products.push(speakerProducts[a]);
+  }
+  for (var b = 0; b < manualProducts.length; b++) {
+    if (seenNames[manualProducts[b].name.toLowerCase()]) continue;
+    manualProducts[b].source = 'MANUAL';
+    products.push(manualProducts[b]);
+  }
+
   var votes = getSheetObjects_(ss, SHEET_NAMES.ATTENDEE_VOTES);
   var counts = {};
   for (var i = 0; i < votes.length; i++) {
@@ -4351,9 +4421,17 @@ function handleGetEventVoteStatus_(ss, body) {
     return { ok: false, error: 'Missing eventId' };
   }
 
+  var evRow = findEventById_(ss, eventId);
+  var publicSpeakers = [];
+  if (evRow) {
+    var speakersData = getSpeakersMap_(ss);
+    var topicApprovalMap = getTopicApprovalMap_(ss, speakersData.list);
+    publicSpeakers = resolvePublicEventSpeakers_(evRow.speakers, speakersData.map, topicApprovalMap);
+  }
+
   var hasCheckedIn = hasUserCheckedInEvent_(ss, user.email, eventId);
   var stats = buildAttendeeVoteStats_(ss, eventId, user.email);
-  var products = getProductsList_(ss, true, eventId);
+  var products = getCombinedEventProducts_(ss, eventId, publicSpeakers);
 
   return {
     ok: true,
@@ -4397,12 +4475,20 @@ function handleUserVoteAttendeeItem_(ss, body) {
       return { ok: false, error: 'Speaker tidak dijumpai.' };
     }
   } else {
-    var products = getProductsList_(ss, true, eventId);
     var foundProd = false;
-    for (var p = 0; p < products.length; p++) {
-      if (products[p].product_id === targetId) {
+    if (targetId.indexOf('speaker:') === 0) {
+      var spIdFromProd = targetId.slice(8);
+      var spDataForProd = getSpeakersMap_(ss);
+      if (spDataForProd.map[spIdFromProd] && String(spDataForProd.map[spIdFromProd].presentation_title || '').trim()) {
         foundProd = true;
-        break;
+      }
+    } else {
+      var products = getProductsList_(ss, true, eventId);
+      for (var p = 0; p < products.length; p++) {
+        if (products[p].product_id === targetId) {
+          foundProd = true;
+          break;
+        }
       }
     }
     if (!foundProd) {

@@ -625,6 +625,11 @@ export default function EventPage() {
                               )}
                               <div className="min-w-0">
                                 <div className="fw-bold small">{prod.name}</div>
+                                {prod.speaker_name && (
+                                  <div className="text-primary small" style={{ fontSize: '0.75rem' }}>
+                                    Pembentang: {prod.speaker_name}
+                                  </div>
+                                )}
                                 {prod.description && (
                                   <div className="text-body-secondary small">{prod.description}</div>
                                 )}
