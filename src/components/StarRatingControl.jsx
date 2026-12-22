@@ -5,13 +5,14 @@ export default function StarRatingControl({ ratingInfo, myRating, canVote, busy,
   const [hoverStar, setHoverStar] = useState(0);
   const count = ratingInfo?.count || 0;
   const avg = ratingInfo?.avg || 0;
+  const sum = ratingInfo?.sum || 0;
   const activeStar = hoverStar || myRating || 0;
 
   return (
     <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
       <span className="badge text-bg-light border text-dark">
         <Icon name="star-fill" className="text-warning me-1" />
-        {count > 0 ? `${avg} (${count} undian)` : 'Belum ada undian'}
+        {count > 0 ? `${avg} (${count} undian • Jumlah: ${sum}★)` : 'Belum ada undian'}
       </span>
       {canVote && (
         <div className="d-flex flex-column align-items-end">

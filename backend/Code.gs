@@ -149,6 +149,7 @@ var HEADERS = {
     'url',
     'event_id',
     'status',
+    'total_rate',
     'created_by',
     'created_at',
     'updated_at',
@@ -3053,7 +3054,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v12';
+  var schemaCacheKey = 'db_schema_ready_v13';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -3095,6 +3096,8 @@ function ensureDatabaseReady_(ss, force) {
       }
     }
   }
+
+  seedDefaultProductIfEmpty_(ss);
 
   try {
     cache.put(schemaCacheKey, '1', 21600);
@@ -4385,24 +4388,39 @@ function buildEventSpeakerProducts_(eventSpeakers) {
 }
 
 function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
-  var list = buildEventSpeakerProducts_(publicSpeakers);
-  if (list.length > 0) {
-    return list;
-  }
-  // Fallback: if no VOTE-approved speaker was explicitly attached to the event,
-  // include approved VOTE speakers from Undian Topik so their products still appear.
-  var speakersData = getSpeakersMap_(ss);
-  var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
-  var approvedList = [];
-  for (var i = 0; i < speakersData.list.length; i++) {
-    var sp = speakersData.list[i];
-    if (String(sp.topic_type || 'VOTE').toUpperCase() === 'KHAS') continue;
-    var st = approvalMap && approvalMap[sp.speaker_id];
-    if (st && st.is_approved) {
-      approvedList.push(sp);
+  var speakerProducts = buildEventSpeakerProducts_(publicSpeakers);
+  if (speakerProducts.length === 0) {
+    var speakersData = getSpeakersMap_(ss);
+    var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
+    var approvedList = [];
+    var voteList = [];
+    for (var i = 0; i < speakersData.list.length; i++) {
+      var sp = speakersData.list[i];
+      if (String(sp.topic_type || 'VOTE').toUpperCase() === 'KHAS') continue;
+      if (sp.attendee_vote_enabled === false) continue;
+      if (!String(sp.presentation_title || '').trim()) continue;
+      voteList.push(sp);
+      var st = approvalMap && approvalMap[sp.speaker_id];
+      if (st && st.is_approved) {
+        approvedList.push(sp);
+      }
     }
+    speakerProducts = buildEventSpeakerProducts_(approvedList.length > 0 ? approvedList : voteList);
   }
-  return buildEventSpeakerProducts_(approvedList);
+
+  var manualProducts = getProductsList_(ss, true, eventId);
+  var combined = [];
+  var seenNames = {};
+  for (var a = 0; a < speakerProducts.length; a++) {
+    seenNames[speakerProducts[a].name.toLowerCase()] = true;
+    combined.push(speakerProducts[a]);
+  }
+  for (var b = 0; b < manualProducts.length; b++) {
+    if (seenNames[manualProducts[b].name.toLowerCase()]) continue;
+    manualProducts[b].source = 'MANUAL';
+    combined.push(manualProducts[b]);
+  }
+  return combined;
 }
 
 function handleAdminToggleTopicAttendeeVote_(ss, body) {
@@ -4749,6 +4767,24 @@ function handleUserVoteAttendeeItem_(ss, body) {
 
   invalidatePublicCache_(eventId);
   var stats = buildAttendeeVoteStats_(ss, eventId, user.email);
+
+  if (targetType === 'PRODUCT' && targetId.indexOf('speaker:') !== 0) {
+    var prodSheet = ss.getSheetByName(SHEET_NAMES.PRODUCTS);
+    if (prodSheet && prodSheet.getLastRow() > 1) {
+      var prodData = prodSheet.getDataRange().getValues();
+      var prodIdx = indexMap_(prodData[0]);
+      if (prodIdx.product_id !== undefined && prodIdx.total_rate !== undefined) {
+        var totalRateSum =
+          stats.productRatings[targetId] ? stats.productRatings[targetId].sum : 0;
+        for (var pr = 1; pr < prodData.length; pr++) {
+          if (String(prodData[pr][prodIdx.product_id] || '').trim() === targetId) {
+            prodSheet.getRange(pr + 1, prodIdx.total_rate + 1).setValue(totalRateSum);
+            break;
+          }
+        }
+      }
+    }
+  }
 
   return {
     ok: true,
