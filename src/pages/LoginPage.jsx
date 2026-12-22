@@ -625,7 +625,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {checkedInEvents.length > 0 && (
+          {checkedInEvents.some((ev) => ev.products && ev.products.length > 0) && (
             <div className="card shadow-sm mb-4 border-warning">
               <div className="card-header bg-warning-subtle d-flex align-items-center justify-content-between">
                 <span className="fw-bold small">
@@ -640,7 +640,9 @@ export default function LoginPage() {
                 {voteError && (
                   <div className="alert alert-danger py-2 small mb-3">{voteError}</div>
                 )}
-                {checkedInEvents.map((ev) => (
+                {checkedInEvents
+                  .filter((ev) => ev.products && ev.products.length > 0)
+                  .map((ev) => (
                   <div key={ev.event_id} className="mb-3">
                     <div className="d-flex align-items-center justify-content-between mb-2">
                       <span className="fw-bold small text-primary">{ev.event_name}</span>

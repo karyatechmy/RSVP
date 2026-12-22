@@ -80,6 +80,7 @@ var HEADERS = {
     'presentation_video_url',
     'poster_url',
     'attendee_vote_enabled',
+    'event_id',
     'created_by',
     'created_at',
     'updated_at',
@@ -2105,6 +2106,7 @@ function handleSubmitSpeakerInvite_(ss, body) {
     presentation_slide_url: presSlide,
     presentation_video_url: presVideo,
     poster_url: posterUrl,
+    event_id: linkedEventId,
     created_by: createdBy || 'invite',
     created_at: spRowNum > 0 ? String(spData[spRowNum - 1][spCol.created_at] || nowIso) : nowIso,
     updated_at: nowIso,
@@ -2325,6 +2327,7 @@ function getSpeakersMap_(ss) {
         row.attendee_vote_enabled === '' || row.attendee_vote_enabled === undefined
           ? true
           : parseBool_(row.attendee_vote_enabled),
+      event_id: String(row.event_id || '').trim(),
       created_by: String(row.created_by || ''),
       created_at: String(row.created_at || ''),
       updated_at: String(row.updated_at || ''),
@@ -3054,7 +3057,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v13';
+  var schemaCacheKey = 'db_schema_ready_v14';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -4353,6 +4356,7 @@ function getProductsList_(ss, onlyActive, eventId) {
       url: String(p.url || ''),
       event_id: prodEventId,
       status: status,
+      total_rate: Number(p.total_rate || 0),
       created_by: String(p.created_by || ''),
       created_at: String(p.created_at || ''),
       updated_at: String(p.updated_at || ''),
@@ -4388,14 +4392,27 @@ function buildEventSpeakerProducts_(eventSpeakers) {
 }
 
 function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
-  var speakerProducts = buildEventSpeakerProducts_(publicSpeakers);
-  if (speakerProducts.length === 0) {
+  var targetEventId = String(eventId || '').trim();
+  var filteredPublicSpeakers = [];
+  if (Array.isArray(publicSpeakers)) {
+    for (var p = 0; p < publicSpeakers.length; p++) {
+      var pubSp = publicSpeakers[p];
+      var pubSpEventId = String(pubSp.event_id || '').trim();
+      if (!pubSpEventId || pubSpEventId === targetEventId) {
+        filteredPublicSpeakers.push(pubSp);
+      }
+    }
+  }
+  var speakerProducts = buildEventSpeakerProducts_(filteredPublicSpeakers);
+  if (speakerProducts.length === 0 && targetEventId) {
     var speakersData = getSpeakersMap_(ss);
     var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
     var approvedList = [];
     var voteList = [];
     for (var i = 0; i < speakersData.list.length; i++) {
       var sp = speakersData.list[i];
+      var spEventId = String(sp.event_id || '').trim();
+      if (spEventId !== targetEventId) continue;
       if (String(sp.topic_type || 'VOTE').toUpperCase() === 'KHAS') continue;
       if (sp.attendee_vote_enabled === false) continue;
       if (!String(sp.presentation_title || '').trim()) continue;
@@ -4408,7 +4425,7 @@ function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
     speakerProducts = buildEventSpeakerProducts_(approvedList.length > 0 ? approvedList : voteList);
   }
 
-  var manualProducts = getProductsList_(ss, true, eventId);
+  var manualProducts = getProductsList_(ss, true, targetEventId);
   var combined = [];
   var seenNames = {};
   for (var a = 0; a < speakerProducts.length; a++) {
@@ -4466,35 +4483,7 @@ function handleAdminToggleTopicAttendeeVote_(ss, body) {
 }
 
 function getProductsWithVoteCounts_(ss) {
-  var manualProducts = getProductsList_(ss, false, '');
-  var speakersData = getSpeakersMap_(ss);
-  var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
-  var approvedSpeakers = [];
-  for (var s = 0; s < speakersData.list.length; s++) {
-    var sp = speakersData.list[s];
-    var presTitle = String(sp.presentation_title || '').trim();
-    if (!presTitle) continue;
-    var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
-    if (topicType === 'KHAS') continue;
-    var st = approvalMap && approvalMap[sp.speaker_id];
-    if (st && st.is_approved) {
-      approvedSpeakers.push(sp);
-    }
-  }
-  var speakerProducts = buildEventSpeakerProducts_(approvedSpeakers);
-
-  var products = [];
-  var seenNames = {};
-  for (var a = 0; a < speakerProducts.length; a++) {
-    seenNames[speakerProducts[a].name.toLowerCase()] = true;
-    products.push(speakerProducts[a]);
-  }
-  for (var b = 0; b < manualProducts.length; b++) {
-    if (seenNames[manualProducts[b].name.toLowerCase()]) continue;
-    manualProducts[b].source = 'MANUAL';
-    products.push(manualProducts[b]);
-  }
-
+  var products = getProductsList_(ss, false, '');
   var votes = getSheetObjects_(ss, SHEET_NAMES.ATTENDEE_VOTES);
   var counts = {};
   var sums = {};
@@ -4512,8 +4501,10 @@ function getProductsWithVoteCounts_(ss) {
   for (var j = 0; j < products.length; j++) {
     var pid = products[j].product_id;
     var cnt = counts[pid] || 0;
+    var sumVal = sums[pid] || Number(products[j].total_rate || 0);
     products[j].vote_count = cnt;
-    products[j].avg_rating = cnt > 0 ? Math.round((sums[pid] / cnt) * 10) / 10 : 0;
+    products[j].total_rate = sumVal;
+    products[j].avg_rating = cnt > 0 ? Math.round((sumVal / cnt) * 10) / 10 : 0;
   }
   return products;
 }
