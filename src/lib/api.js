@@ -140,6 +140,10 @@ export function adminUpdateSpeakerTopicType(idToken, speakerId, topicType) {
   return postAction('adminUpdateSpeakerTopicType', { idToken, speakerId, topicType });
 }
 
+export function adminToggleTopicAttendeeVote(idToken, speakerId, enabled) {
+  return postAction('adminToggleTopicAttendeeVote', { idToken, speakerId, enabled });
+}
+
 export function adminCreateSpecialQr(idToken, eventId, title, points) {
   return postAction('adminCreateSpecialQr', { idToken, eventId, title, points });
 }

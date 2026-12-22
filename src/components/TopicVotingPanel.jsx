@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adminUpdateSpeakerTopicType, adminVoteTopic } from '../lib/api';
+import { adminToggleTopicAttendeeVote, adminUpdateSpeakerTopicType, adminVoteTopic } from '../lib/api';
 import Icon from './Icon';
 
 export default function TopicVotingPanel({
@@ -49,6 +49,25 @@ export default function TopicVotingPanel({
     }
   }
 
+  async function handleToggleAttendeeVote(speakerId, currentEnabled) {
+    setSubmittingId(speakerId);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await adminToggleTopicAttendeeVote(idToken, speakerId, !currentEnabled);
+      onTopicsUpdated(res.topics || []);
+      setFeedback({
+        type: 'success',
+        message: !currentEnabled
+          ? 'Topik dipilih untuk undian peserta hadir (1–5 bintang).'
+          : 'Topik dinyahpilih daripada senarai undian peserta hadir.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'danger', message: err.message || 'Gagal mengemas kini pilihan undian peserta.' });
+    } finally {
+      setSubmittingId('');
+    }
+  }
+
   async function handleToggleTopicType(speakerId, currentType) {
     const nextType = currentType === 'KHAS' ? 'VOTE' : 'KHAS';
     setSubmittingId(speakerId);
@@ -58,6 +77,25 @@ export default function TopicVotingPanel({
       onTopicsUpdated(res.topics || []);
     } catch (err) {
       setFeedback({ type: 'danger', message: err.message || 'Gagal menukar jenis topik.' });
+    } finally {
+      setSubmittingId('');
+    }
+  }
+
+  async function handleToggleAttendeeVote(speakerId, currentEnabled) {
+    setSubmittingId(speakerId);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await adminToggleTopicAttendeeVote(idToken, speakerId, !currentEnabled);
+      onTopicsUpdated(res.topics || []);
+      setFeedback({
+        type: 'success',
+        message: !currentEnabled
+          ? 'Topik dipilih untuk undian peserta hadir (1–5 bintang).'
+          : 'Topik dinyahpilih daripada senarai undian peserta hadir.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'danger', message: err.message || 'Gagal mengemas kini pilihan undian peserta.' });
     } finally {
       setSubmittingId('');
     }
@@ -234,6 +272,41 @@ export default function TopicVotingPanel({
                     </div>
 
                     <div className="mt-auto border-top pt-3">
+                      {!isKhas && approvalStatus === 'APPROVED' && (
+                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 rounded bg-body-tertiary border">
+                          <div className="small">
+                            <Icon name="star-fill" className="text-warning me-1" />
+                            <span className="fw-semibold">Penilaian Peserta Hadir:</span>{' '}
+                            {t.attendee_rating?.count > 0
+                              ? `${t.attendee_rating.avg}/5 (${t.attendee_rating.count} undian)`
+                              : 'Belum ada undian'}
+                          </div>
+                          {!isCommittee && (
+                            <div className="form-check form-switch mb-0">
+                              <input
+                                className="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id={`att-vote-${t.speaker_id}`}
+                                checked={t.attendee_vote_enabled !== false}
+                                disabled={isBusy}
+                                onChange={() =>
+                                  handleToggleAttendeeVote(
+                                    t.speaker_id,
+                                    t.attendee_vote_enabled !== false
+                                  )
+                                }
+                              />
+                              <label
+                                className="form-check-label small"
+                                htmlFor={`att-vote-${t.speaker_id}`}
+                              >
+                                Senarai Undian (1–5★)
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {isKhas ? (
                         <div className="alert alert-warning py-2 px-3 small mb-0">
                           <Icon name="star-fill" className="me-1" />

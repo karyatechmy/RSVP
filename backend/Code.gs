@@ -79,6 +79,7 @@ var HEADERS = {
     'presentation_slide_url',
     'presentation_video_url',
     'poster_url',
+    'attendee_vote_enabled',
     'created_by',
     'created_at',
     'updated_at',
@@ -389,6 +390,11 @@ function doPost(e) {
       case 'adminUpdateSpeakerTopicType':
         return jsonResponse_(withLock_(function () {
           return handleAdminUpdateSpeakerTopicType_(ss, body);
+        }));
+
+      case 'adminToggleTopicAttendeeVote':
+        return jsonResponse_(withLock_(function () {
+          return handleAdminToggleTopicAttendeeVote_(ss, body);
         }));
 
       case 'adminCreateSpecialQr':
@@ -2314,6 +2320,10 @@ function getSpeakersMap_(ss) {
       presentation_slide_url: String(row.presentation_slide_url || ''),
       presentation_video_url: String(row.presentation_video_url || ''),
       poster_url: String(row.poster_url || ''),
+      attendee_vote_enabled:
+        row.attendee_vote_enabled === '' || row.attendee_vote_enabled === undefined
+          ? true
+          : parseBool_(row.attendee_vote_enabled),
       created_by: String(row.created_by || ''),
       created_at: String(row.created_at || ''),
       updated_at: String(row.updated_at || ''),
@@ -3043,7 +3053,7 @@ function invalidatePublicCache_(eventId) {
 
 function ensureDatabaseReady_(ss, force) {
   var cache = CacheService.getScriptCache();
-  var schemaCacheKey = 'db_schema_ready_v11';
+  var schemaCacheKey = 'db_schema_ready_v12';
   if (!force && cache.get(schemaCacheKey) === '1') {
     return;
   }
@@ -3085,8 +3095,6 @@ function ensureDatabaseReady_(ss, force) {
       }
     }
   }
-
-  seedDefaultProductIfEmpty_(ss);
 
   try {
     cache.put(schemaCacheKey, '1', 21600);
@@ -3459,12 +3467,32 @@ function buildTopicsWithVotes_(ss, speakersList, voterEmail) {
       }
     }
 
+    var attendeeVotes = getSheetObjects_(ss, SHEET_NAMES.ATTENDEE_VOTES);
+    var attCounts = {};
+    var attSums = {};
+    for (var av = 0; av < attendeeVotes.length; av++) {
+      var avRow = attendeeVotes[av];
+      if (String(avRow.target_type || '').toUpperCase() !== 'PRODUCT') continue;
+      var avTid = String(avRow.target_id || '').trim();
+      if (avTid.indexOf('speaker:') !== 0) continue;
+      var avSpId = avTid.slice(8);
+      var avRating = Number(avRow.rating || 0);
+      if (avRating < 1 || avRating > 5) avRating = 5;
+      attCounts[avSpId] = (attCounts[avSpId] || 0) + 1;
+      attSums[avSpId] = (attSums[avSpId] || 0) + avRating;
+    }
+
+    var attCnt = attCounts[sp.speaker_id] || 0;
+    var attAvg = attCnt > 0 ? Math.round((attSums[sp.speaker_id] / attCnt) * 10) / 10 : 0;
+
     result.push({
       speaker_id: sp.speaker_id,
       name: sp.name,
       title: sp.title,
       image_url: sp.image_url,
       topic_type: sp.topic_type || 'VOTE',
+      attendee_vote_enabled: sp.attendee_vote_enabled !== false,
+      attendee_rating: { count: attCnt, avg: attAvg },
       presentation_title: sp.presentation_title,
       presentation_description: sp.presentation_description,
       presentation_slide_url: sp.presentation_slide_url,
@@ -4149,6 +4177,15 @@ function handleUserCheckinEvent_(ss, body) {
     'Check-in Kehadiran — ' + String(evRow.event_name || eventId)
   );
 
+  var speakersData = getSpeakersMap_(ss);
+  var evSpeakers = resolvePublicEventSpeakers_(
+    evRow.speakers,
+    speakersData.map,
+    getTopicApprovalMap_(ss, speakersData.list)
+  );
+  var products = getCombinedEventProducts_(ss, eventId, evSpeakers);
+  var voteStats = buildAttendeeVoteStats_(ss, eventId, user.email);
+
   var summary = getUserPointsSummary_(ss, user.email);
   return {
     ok: true,
@@ -4156,6 +4193,9 @@ function handleUserCheckinEvent_(ss, body) {
     pointsAwarded: awarded,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
+    products: products,
+    productRatings: voteStats.productRatings,
+    myProductRatings: voteStats.myProductRatings,
     event: {
       event_id: String(evRow.event_id),
       event_name: String(evRow.event_name || ''),
@@ -4280,6 +4320,7 @@ function buildEventSpeakerProducts_(eventSpeakers) {
     var sp = eventSpeakers[i];
     var topicType = String(sp.topic_type || 'VOTE').toUpperCase();
     if (topicType === 'KHAS') continue;
+    if (sp.attendee_vote_enabled === false) continue;
     var presTitle = String(sp.presentation_title || '').trim();
     if (!presTitle) continue;
     list.push({
@@ -4299,22 +4340,49 @@ function buildEventSpeakerProducts_(eventSpeakers) {
 }
 
 function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
-  var speakerProducts = buildEventSpeakerProducts_(publicSpeakers);
-  var manualProducts = getProductsList_(ss, true, eventId);
-  var seenNames = {};
-  var combined = [];
-  for (var i = 0; i < speakerProducts.length; i++) {
-    var spProd = speakerProducts[i];
-    seenNames[spProd.name.toLowerCase()] = true;
-    combined.push(spProd);
+  return buildEventSpeakerProducts_(publicSpeakers);
+}
+
+function handleAdminToggleTopicAttendeeVote_(ss, body) {
+  var admin = requireAdmin_(ss, body.idToken);
+  if (isPanelOnlyRole_(admin.role)) {
+    throw new Error('Akses ditolak.');
   }
-  for (var j = 0; j < manualProducts.length; j++) {
-    var mProd = manualProducts[j];
-    if (seenNames[mProd.name.toLowerCase()]) continue;
-    mProd.source = 'MANUAL';
-    combined.push(mProd);
+  var speakerId = String(body.speakerId || '').trim();
+  var enabled = Boolean(body.enabled);
+  if (!speakerId) {
+    return { ok: false, error: 'Missing speakerId' };
   }
-  return combined;
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.SPEAKERS);
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var idx = indexMap_(headers);
+  var found = false;
+
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][idx.speaker_id] || '').trim() === speakerId) {
+      if (idx.attendee_vote_enabled !== undefined) {
+        sheet.getRange(r + 1, idx.attendee_vote_enabled + 1).setValue(enabled);
+      }
+      if (idx.updated_at !== undefined) {
+        sheet.getRange(r + 1, idx.updated_at + 1).setValue(new Date().toISOString());
+      }
+      found = true;
+      break;
+    }
+  }
+
+  if (!found) {
+    return { ok: false, error: 'Topik speaker tidak dijumpai.' };
+  }
+
+  invalidatePublicCache_();
+  var speakersData = getSpeakersMap_(ss);
+  return {
+    ok: true,
+    topics: buildTopicsWithVotes_(ss, speakersData.list, admin.email),
+  };
 }
 
 function getProductsWithVoteCounts_(ss) {

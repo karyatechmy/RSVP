@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { userCheckinEvent, userClaimSpecialQr } from '../lib/api';
+import { userCheckinEvent, userClaimSpecialQr, userVoteAttendeeItem } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import StarRatingControl from '../components/StarRatingControl';
 import { USER_SESSION_KEY } from '../lib/config';
 import Icon from '../components/Icon';
 
@@ -11,6 +12,10 @@ export default function QrClaimPage({ mode }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [productRatings, setProductRatings] = useState({});
+  const [myProductRatings, setMyProductRatings] = useState({});
+  const [votingId, setVotingId] = useState('');
+  const [voteError, setVoteError] = useState('');
 
   const claimPoints = useCallback(
     async (token) => {
@@ -23,6 +28,8 @@ export default function QrClaimPage({ mode }) {
             ? await userCheckinEvent(token, eventId)
             : await userClaimSpecialQr(token, qrId);
         setResult(res);
+        setProductRatings(res.productRatings || {});
+        setMyProductRatings(res.myProductRatings || {});
       } catch (err) {
         const msg = err.message || 'Gagal menebus mata QR.';
         setError(msg);
@@ -48,6 +55,27 @@ export default function QrClaimPage({ mode }) {
     window.dispatchEvent(new Event('rsvp-auth-changed'));
     setIdToken(credential);
   }, []);
+
+  async function handleRateProduct(productId, star) {
+    if (!idToken || !result?.event?.event_id) return;
+    setVotingId(productId);
+    setVoteError('');
+    try {
+      const res = await userVoteAttendeeItem(
+        idToken,
+        result.event.event_id,
+        'PRODUCT',
+        productId,
+        star
+      );
+      setProductRatings(res.productRatings || {});
+      setMyProductRatings(res.myProductRatings || {});
+    } catch (err) {
+      setVoteError(err.message || 'Gagal merekodkan undian.');
+    } finally {
+      setVotingId('');
+    }
+  }
 
   return (
     <div className="container py-5">
@@ -112,6 +140,44 @@ export default function QrClaimPage({ mode }) {
                       {result.totalPoints} Mata
                     </div>
                   </div>
+                  {mode === 'checkin' && Array.isArray(result.products) && result.products.length > 0 && (
+                    <div className="text-start border-top pt-3 mb-4">
+                      <h3 className="h6 fw-bold mb-1">
+                        <Icon name="stars" className="text-warning me-1" />
+                        Nilaikan Produk / Pembentangan (1–5 Bintang)
+                      </h3>
+                      <p className="small text-body-secondary mb-2">
+                        Kehadiran anda telah disahkan. Sila beri penilaian 1–5 bintang selepas pembentangan:
+                      </p>
+                      {voteError && (
+                        <div className="alert alert-danger py-2 small mb-2">{voteError}</div>
+                      )}
+                      <div className="d-flex flex-column gap-2">
+                        {result.products.map((prod) => (
+                          <div
+                            key={prod.product_id}
+                            className="p-2 border rounded bg-body-tertiary d-flex align-items-center justify-content-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="fw-bold small text-truncate">{prod.name}</div>
+                              {prod.speaker_name && (
+                                <div className="text-primary" style={{ fontSize: '0.75rem' }}>
+                                  {prod.speaker_name}
+                                </div>
+                              )}
+                            </div>
+                            <StarRatingControl
+                              ratingInfo={productRatings[prod.product_id]}
+                              myRating={myProductRatings[prod.product_id] || 0}
+                              canVote={true}
+                              busy={votingId === prod.product_id}
+                              onRate={(star) => handleRateProduct(prod.product_id, star)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="d-flex flex-wrap justify-content-center gap-2">
                     <Link to="/login" className="btn btn-primary btn-sm">
                       <Icon name="award" className="me-1" />Lihat Rekod Mata
