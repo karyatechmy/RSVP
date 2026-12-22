@@ -1,7 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { userGetPoints, userUpdateProfile, userVoteTopic } from '../lib/api';
+import { userGetPoints, userUpdateProfile, userVoteAttendeeItem, userVoteTopic } from '../lib/api';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import StarRatingControl from '../components/StarRatingControl';
 import { USER_SESSION_KEY } from '../lib/config';
 import Icon from '../components/Icon';
 
@@ -56,6 +57,9 @@ export default function LoginPage() {
   const [isVoter, setIsVoter] = useState(false);
   const [voterRole, setVoterRole] = useState('');
   const [voterTopics, setVoterTopics] = useState([]);
+  const [checkedInEvents, setCheckedInEvents] = useState([]);
+  const [votingKey, setVotingKey] = useState('');
+  const [voteError, setVoteError] = useState('');
   const navigate = useNavigate();
 
   const applyUserPayload = useCallback((res) => {
@@ -67,6 +71,7 @@ export default function LoginPage() {
     setProfBio(res.user?.bio || '');
     setTotalPoints(res.totalPoints || 0);
     setTransactions(res.transactions || []);
+    setCheckedInEvents(res.checkedInEvents || []);
     setIsVoter(Boolean(res.isVoter));
     setVoterRole(res.voterRole || '');
     setVoterTopics(res.topics || []);
@@ -100,6 +105,7 @@ export default function LoginPage() {
               user: res.user,
               totalPoints: res.totalPoints || 0,
               transactions: res.transactions || [],
+              checkedInEvents: res.checkedInEvents || [],
               isVoter: Boolean(res.isVoter),
               voterRole: res.voterRole || '',
               topics: res.topics || [],
@@ -174,10 +180,39 @@ export default function LoginPage() {
     setUser(null);
     setTotalPoints(0);
     setTransactions([]);
+    setCheckedInEvents([]);
     setShowContactQr(false);
     setIsVoter(false);
     setVoterRole('');
     setVoterTopics([]);
+  }
+
+  async function handleRateCheckedInProduct(eventId, productId, star) {
+    if (!idToken || !eventId || !productId) return;
+    const key = `${eventId}:${productId}`;
+    setVotingKey(key);
+    setVoteError('');
+    try {
+      const res = await userVoteAttendeeItem(idToken, eventId, 'PRODUCT', productId, star);
+      setCheckedInEvents((prev) =>
+        prev.map((ev) =>
+          ev.event_id === eventId
+            ? {
+                ...ev,
+                productRatings: res.productRatings || ev.productRatings,
+                myProductRatings: res.myProductRatings || ev.myProductRatings,
+              }
+            : ev
+        )
+      );
+      try {
+        sessionStorage.removeItem(USER_PROFILE_CACHE_KEY);
+      } catch {}
+    } catch (err) {
+      setVoteError(err.message || 'Gagal merekodkan undian.');
+    } finally {
+      setVotingKey('');
+    }
   }
 
   function handleDownloadVCard() {
@@ -589,6 +624,68 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
+
+          {checkedInEvents.length > 0 && (
+            <div className="card shadow-sm mb-4 border-warning">
+              <div className="card-header bg-warning-subtle d-flex align-items-center justify-content-between">
+                <span className="fw-bold small">
+                  <Icon name="stars" className="me-2 text-warning" />
+                  Nilaikan Produk / Pembentangan (1–5 Bintang)
+                </span>
+                <span className="badge text-bg-success">Kehadiran Disahkan</span>
+              </div>
+              <div className="card-body">
+                {voteError && (
+                  <div className="alert alert-danger py-2 small mb-3">{voteError}</div>
+                )}
+                {checkedInEvents.map((ev) => (
+                  <div key={ev.event_id} className="mb-3">
+                    <div className="d-flex align-items-center justify-content-between mb-2">
+                      <span className="fw-bold small text-primary">{ev.event_name}</span>
+                      <Link
+                        to={`/event/${ev.event_id}`}
+                        className="small text-decoration-none"
+                      >
+                        Halaman Acara
+                      </Link>
+                    </div>
+                    {!ev.products || ev.products.length === 0 ? (
+                      <div className="small text-body-secondary border rounded p-2 bg-body-tertiary">
+                        Tiada produk/pembentangan bertanda undian peserta untuk acara ini.
+                      </div>
+                    ) : (
+                      <div className="d-flex flex-column gap-2">
+                        {ev.products.map((prod) => (
+                          <div
+                            key={prod.product_id}
+                            className="p-2 border rounded bg-body-tertiary d-flex align-items-center justify-content-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="fw-bold small text-truncate">{prod.name}</div>
+                              {prod.speaker_name && (
+                                <div className="text-body-secondary" style={{ fontSize: '0.75rem' }}>
+                                  Pembentang: {prod.speaker_name}
+                                </div>
+                              )}
+                            </div>
+                            <StarRatingControl
+                              ratingInfo={ev.productRatings?.[prod.product_id]}
+                              myRating={ev.myProductRatings?.[prod.product_id] || 0}
+                              canVote={true}
+                              busy={votingKey === `${ev.event_id}:${prod.product_id}`}
+                              onRate={(star) =>
+                                handleRateCheckedInProduct(ev.event_id, prod.product_id, star)
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Points Transaction History */}
           <div className="card shadow-sm">

@@ -3973,12 +3973,46 @@ function handleUserGetPoints_(ss, body) {
   var summary = getUserPointsSummary_(ss, tokenUser.email);
   var voterRole = getVoterRoleForEmail_(ss, tokenUser.email);
   var isVoter = Boolean(voterRole);
-  var topics = isVoter ? buildTopicsWithVotes_(ss, getSpeakersMap_(ss).list, tokenUser.email) : [];
+  var speakersData = getSpeakersMap_(ss);
+  var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
+  var topics = isVoter ? buildTopicsWithVotes_(ss, speakersData.list, tokenUser.email) : [];
+
+  var checkedInEventIds = [];
+  for (var t = 0; t < summary.transactions.length; t++) {
+    var tx = summary.transactions[t];
+    if (String(tx.source_type || '').toUpperCase() === 'CHECKIN') {
+      var txEvId = String(tx.event_id || tx.source_id || '').trim();
+      if (txEvId && checkedInEventIds.indexOf(txEvId) === -1) {
+        checkedInEventIds.push(txEvId);
+      }
+    }
+  }
+
+  var checkedInEvents = [];
+  for (var ce = 0; ce < checkedInEventIds.length; ce++) {
+    var cEvId = checkedInEventIds[ce];
+    var cEvRow = findEventById_(ss, cEvId);
+    var cEvName = cEvRow ? String(cEvRow.event_name || cEvId) : cEvId;
+    var cPublicSpeakers = cEvRow
+      ? resolvePublicEventSpeakers_(cEvRow.speakers, speakersData.map, approvalMap)
+      : [];
+    var cProducts = getCombinedEventProducts_(ss, cEvId, cPublicSpeakers);
+    var cStats = buildAttendeeVoteStats_(ss, cEvId, tokenUser.email);
+    checkedInEvents.push({
+      event_id: cEvId,
+      event_name: cEvName,
+      products: cProducts,
+      productRatings: cStats.productRatings,
+      myProductRatings: cStats.myProductRatings,
+    });
+  }
+
   return {
     ok: true,
     user: userProfile,
     totalPoints: summary.totalPoints,
     transactions: summary.transactions,
+    checkedInEvents: checkedInEvents,
     isVoter: isVoter,
     voterRole: voterRole,
     topics: topics,
@@ -4340,7 +4374,24 @@ function buildEventSpeakerProducts_(eventSpeakers) {
 }
 
 function getCombinedEventProducts_(ss, eventId, publicSpeakers) {
-  return buildEventSpeakerProducts_(publicSpeakers);
+  var list = buildEventSpeakerProducts_(publicSpeakers);
+  if (list.length > 0) {
+    return list;
+  }
+  // Fallback: if no VOTE-approved speaker was explicitly attached to the event,
+  // include approved VOTE speakers from Undian Topik so their products still appear.
+  var speakersData = getSpeakersMap_(ss);
+  var approvalMap = getTopicApprovalMap_(ss, speakersData.list);
+  var approvedList = [];
+  for (var i = 0; i < speakersData.list.length; i++) {
+    var sp = speakersData.list[i];
+    if (String(sp.topic_type || 'VOTE').toUpperCase() === 'KHAS') continue;
+    var st = approvalMap && approvalMap[sp.speaker_id];
+    if (st && st.is_approved) {
+      approvedList.push(sp);
+    }
+  }
+  return buildEventSpeakerProducts_(approvedList);
 }
 
 function handleAdminToggleTopicAttendeeVote_(ss, body) {

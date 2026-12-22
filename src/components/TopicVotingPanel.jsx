@@ -272,7 +272,7 @@ export default function TopicVotingPanel({
                     </div>
 
                     <div className="mt-auto border-top pt-3">
-                      {!isKhas && approvalStatus === 'APPROVED' && (
+                      {!isKhas && (
                         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 rounded bg-body-tertiary border">
                           <div className="small">
                             <Icon name="star-fill" className="text-warning me-1" />
@@ -281,7 +281,7 @@ export default function TopicVotingPanel({
                               ? `${t.attendee_rating.avg}/5 (${t.attendee_rating.count} undian)`
                               : 'Belum ada undian'}
                           </div>
-                          {!isCommittee && (
+                          {!isCommittee && approvalStatus === 'APPROVED' && (
                             <div className="form-check form-switch mb-0">
                               <input
                                 className="form-check-input"
