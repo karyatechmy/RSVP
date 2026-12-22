@@ -632,7 +632,9 @@ export default function LoginPage() {
                   <Icon name="stars" className="me-2 text-warning" />
                   Nilaikan Produk / Pembentangan (1–5 Bintang)
                 </span>
-                <span className="badge text-bg-success">Kehadiran Disahkan</span>
+                <span className="badge text-bg-success">
+                  {isVoter ? `Layak (${voterRole || 'PANEL'})` : 'Kehadiran Disahkan'}
+                </span>
               </div>
               <div className="card-body">
                 {voteError && (

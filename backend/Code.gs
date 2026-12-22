@@ -3988,6 +3988,17 @@ function handleUserGetPoints_(ss, body) {
     }
   }
 
+  if (isVoter) {
+    var allEvRows = getSheetObjects_(ss, SHEET_NAMES.EVENTS);
+    for (var ae = 0; ae < allEvRows.length; ae++) {
+      var aEvStatus = String(allEvRows[ae].status || 'ACTIVE').toUpperCase();
+      var aEvId = String(allEvRows[ae].event_id || '').trim();
+      if (aEvId && aEvStatus === 'ACTIVE' && checkedInEventIds.indexOf(aEvId) === -1) {
+        checkedInEventIds.push(aEvId);
+      }
+    }
+  }
+
   var checkedInEvents = [];
   for (var ce = 0; ce < checkedInEventIds.length; ce++) {
     var cEvId = checkedInEventIds[ce];
@@ -4489,6 +4500,11 @@ function getProductsWithVoteCounts_(ss) {
   return products;
 }
 
+function canUserRateEvent_(ss, email, eventId) {
+  if (hasUserCheckedInEvent_(ss, email, eventId)) return true;
+  if (getVoterRoleForEmail_(ss, email)) return true;
+  return false;
+}
 function hasUserCheckedInEvent_(ss, email, eventId) {
   var normEmail = String(email || '').trim().toLowerCase();
   var targetEventId = String(eventId || '').trim();
@@ -4597,7 +4613,7 @@ function handleGetEventVoteStatus_(ss, body) {
     publicSpeakers = resolvePublicEventSpeakers_(evRow.speakers, speakersData.map, topicApprovalMap);
   }
 
-  var hasCheckedIn = hasUserCheckedInEvent_(ss, user.email, eventId);
+  var hasCheckedIn = canUserRateEvent_(ss, user.email, eventId);
   var stats = buildAttendeeVoteStats_(ss, eventId, user.email);
   var products = getCombinedEventProducts_(ss, eventId, publicSpeakers);
 
@@ -4638,10 +4654,10 @@ function handleUserVoteAttendeeItem_(ss, body) {
     return { ok: false, error: 'Acara tidak dijumpai.' };
   }
 
-  if (!hasUserCheckedInEvent_(ss, user.email, eventId)) {
+  if (!canUserRateEvent_(ss, user.email, eventId)) {
     return {
       ok: false,
-      error: 'Hanya peserta yang telah check-in kehadiran acara ini boleh mengundi.',
+      error: 'Hanya peserta yang telah check-in kehadiran acara ini atau Panel boleh mengundi.',
     };
   }
 

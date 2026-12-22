@@ -10,21 +10,38 @@ on:
 
 jobs:
   deploy-gas:
-    if: ${{ vars.ENABLE_CLASP_AUTO == 'true' || secrets.CLASPRC_JSON != '' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Check deployment configuration
+        id: check_config
+        env:
+          ENABLE_CLASP_AUTO: ${{ vars.ENABLE_CLASP_AUTO }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ "$ENABLE_CLASP_AUTO" = "true" ] || [ -n "$CLASPRC_JSON" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping clasp deploy (ENABLE_CLASP_AUTO != true and CLASPRC_JSON not set)."
+          fi
+
       - name: Checkout repository
+        if: steps.check_config.outputs.enabled == 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node.js
+        if: steps.check_config.outputs.enabled == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
       - name: Install @google/clasp
+        if: steps.check_config.outputs.enabled == 'true'
         run: npm install -g @google/clasp
 
       - name: Configure clasp credentials & scriptId
+        if: steps.check_config.outputs.enabled == 'true'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
@@ -41,6 +58,7 @@ jobs:
           '
 
       - name: Push & Deploy Apps Script
+        if: steps.check_config.outputs.enabled == 'true'
         env:
           APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
         run: |
